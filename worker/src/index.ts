@@ -374,7 +374,7 @@ function parseModelResult(text: string, captureView: AnalysisCaptureView, reques
       confidence: confidence === 'medium' ? 'moderate' : confidence as SkinObservation['confidence'],
     });
   }
-  if (value.observations.length > 0 && observations.length === 0) {
+  if (value.imageQuality === 'clear' && observations.length === 0) {
     throw invalidVisionResponse(requestId, 'no-safe-observations', 'The vision provider returned no safe observations.');
   }
   let cosmeticInsights: CosmeticInsight[] = [];
@@ -446,7 +446,7 @@ async function analyzeWithGroqVisionAttempt(
               {
                 type: 'text',
                 text: retryResponse
-                  ? `${visionPromptForCaptureView(captureView)}\nYour previous response did not match the required format. Return exactly one valid JSON object with imageQuality and observations. Use only supported observation categories and the fields category, description, and confidence. If no safe observation is supported, return an empty observations array.`
+                  ? `${visionPromptForCaptureView(captureView)}\nYour previous response did not match the required format. Return exactly one valid JSON object with imageQuality and observations. Use only supported observation categories and the fields category, description, and confidence. If imageQuality is clear, return at least one literal overall-finish observation; return an empty observations array only when imageQuality is limited.`
                   : visionPromptForCaptureView(captureView),
               },
               {

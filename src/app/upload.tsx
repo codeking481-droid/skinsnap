@@ -24,10 +24,8 @@ import { usePhoto } from '../PhotoContext';
 import { backOrReplace } from '../navigation';
 import { inspectCapture } from '../services/captureQuality';
 import { getCaptureGuideWidth, type CaptureCheck } from '../smartCapture';
-import { loadSkinPreferences } from '../services/retentionApi';
-import { isAdultEligibilityConfirmed, MINIMUM_USER_AGE, PHOTO_ANALYSIS_CONSENT_VERSION } from '../privacy';
+import { isAdultEligibilityConfirmed, MINIMUM_USER_AGE } from '../privacy';
 import { loadPreferences } from '../preferences';
-import { AnalysisPreferencesForm } from '../components/AnalysisPreferencesForm';
 import { developmentAnalysisEnabled } from '../releasePolicy';
 import { getVerifiedEntitlement } from '../services/billing';
 import { verifyAuthenticatedSession } from '../services/session';
@@ -40,7 +38,7 @@ export default function UploadScreen() {
   const liveTest = developmentAnalysisEnabled(__DEV__, process.env.EXPO_PUBLIC_AI_DEV_TEST_MODE)
     && params.test === 'live';
   const scale = responsiveScale(width);
-  const { photoUri, setPhotoUri, photoUploadConsent, setPhotoUploadConsent, setAnalysisResult, analysisPreferences, setAnalysisPreferences, photoView, setPhotoView } = usePhoto();
+  const { photoUri, setPhotoUri, photoUploadConsent, setPhotoUploadConsent, setAnalysisResult, photoView, setPhotoView } = usePhoto();
   const [permission, requestPermission] = useCameraPermissions();
   const [refreshedPermission, setRefreshedPermission] = useState<typeof permission>(null);
   const cameraPermission = refreshedPermission ?? permission;
@@ -127,11 +125,6 @@ export default function UploadScreen() {
     };
   }, []));
 
-  useFocusEffect(useCallback(() => {
-    let active = true;
-    void loadSkinPreferences().then(saved => { if (active && saved) setAnalysisPreferences(saved.preferences); }).catch(() => undefined);
-    return () => { active = false; };
-  }, [setAnalysisPreferences]));
   useEffect(() => {
     if (!photoUri) return;
     let active = true;
@@ -422,36 +415,29 @@ export default function UploadScreen() {
             <LinearGradient colors={['rgba(7,7,12,0.1)', 'rgba(7,7,12,0.0)', 'rgba(7,7,12,0.13)']} style={StyleSheet.absoluteFill} pointerEvents="none" />
           </View>
 
-          <View style={styles.previewTips}>
-            <Text style={styles.previewTipsTitle}>Photo quality guide</Text>
-            <Text style={styles.previewTipsBody}>Face a window for soft, even light. Keep your phone steady, avoid strong shadows and heavy beauty filters.{ '\n' }The oval is a guide, not automatic face detection.</Text>
-          </View>
-
-          <View style={styles.previewTips}><Text accessibilityLiveRegion="polite" style={styles.previewTipsBody}>{quality?.uri === photoUri ? quality.check.message : 'Checking this file locally...'}</Text></View>
+          <Text accessibilityLiveRegion="polite" style={styles.previewStatus}>{quality?.uri === photoUri ? quality.check.message : 'Checking this photo...'}</Text>
           <Pressable
             accessibilityRole="checkbox"
             accessibilityState={{ checked: framingConfirmed }}
             accessibilityLabel="Confirm my face fills more than 40 percent of the guide and is clearly visible"
             onPress={() => setFramingConfirmed(value => !value)}
-            style={styles.consentRow}
+            style={styles.compactConsentRow}
           >
             <View style={[styles.checkbox, framingConfirmed && styles.checkboxActive]}>{framingConfirmed && <Text style={styles.checkmark}>✓</Text>}</View>
-            <Text style={styles.consentText}>I confirm my face fills more than 40% of the guide and is clearly visible.</Text>
+            <Text style={styles.compactConsentText}>Face is clearly visible and fills the guide.</Text>
           </Pressable>
-          <Pressable accessibilityRole="button" onPress={() => router.push('/skin-preferences')} style={styles.secondaryButton}><Text style={styles.secondaryButtonText}>My Skin Preferences</Text></Pressable>
-          <AnalysisPreferencesForm value={analysisPreferences} onChange={setAnalysisPreferences} />
           <Pressable
             accessibilityRole="checkbox"
             accessibilityState={{ checked: photoConsent }}
             accessibilityLabel="Consent to securely process this photo for skin analysis"
             onPress={() => setPhotoConsent((value) => !value)}
-            style={styles.consentRow}
+            style={styles.compactConsentRow}
           >
             <View style={[styles.checkbox, photoConsent && styles.checkboxActive]}>{photoConsent && <Text style={styles.checkmark}>✓</Text>}</View>
-            <Text style={styles.consentText}>I consent to send this photo securely to SkinSnap and Groq for cosmetic observations and general skincare guidance. Groq receives the photo for visual analysis, then text observations and any optional preferences for routine guidance. Lighting and image quality can affect results; this is not medical advice. SkinSnap saves analysis results, not the photo, to account history. The prepared copy is removed after processing when cleanup succeeds. You can request account-data deletion in Progress → Account &amp; data settings; provider copies follow their own terms.</Text>
+            <Text style={styles.compactConsentText}>I consent to secure processing for cosmetic skincare guidance.</Text>
           </Pressable>
           <View style={styles.privacyLinks}>
-            <Text style={styles.consentVersion}>Disclosure {PHOTO_ANALYSIS_CONSENT_VERSION}</Text>
+            <Text style={styles.consentVersion}>Secure cosmetic analysis</Text>
             <Pressable accessibilityRole="link" onPress={() => router.push('/privacy')} hitSlop={8}>
               <Text style={styles.privacyLink}>Privacy information</Text>
             </Pressable>
@@ -649,13 +635,19 @@ const styles = StyleSheet.create({
   previewCard: { overflow: 'hidden', backgroundColor: '#1A1A1C', borderWidth: 1, borderColor: '#3C3835', borderRadius: 24 },
   previewImage: { width: '100%', backgroundColor: '#1A1A1D' },
   previewTips: { backgroundColor: '#1A1A1C', borderWidth: 1, borderColor: '#2A2A2C', borderRadius: 18, padding: 16 },
+  previewStatus: { color: '#C4BDBD', fontFamily: 'InterRegular', fontSize: 12, lineHeight: 17, textAlign: 'center' },
   previewTipsTitle: { color: '#E8C9A0', fontFamily: 'InterSemibold', fontSize: 15, lineHeight: 21 },
   previewTipsBody: { color: '#C4BDBD', fontFamily: 'InterRegular', marginTop: 4, fontSize: 13, lineHeight: 20 },
   consentRow: { width: '100%', flexDirection: 'row', alignItems: 'flex-start', gap: 12, minHeight: 56, paddingVertical: 8 },
+  compactConsentRow: { width: '100%', flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 42, paddingVertical: 4 },
   checkbox: { width: 28, height: 28, marginTop: 2, flexShrink: 0, borderRadius: 7, borderWidth: 1.5, borderColor: '#777174', alignItems: 'center', justifyContent: 'center', backgroundColor: 'transparent' },
   checkboxActive: { backgroundColor: '#E8C9A0', borderColor: '#E8C9A0' },
   checkmark: { color: '#06070A', fontFamily: 'InterExtraBold', fontSize: 12 },
   consentText: { color: '#C8C1C0', fontFamily: 'InterRegular', flex: 1, fontSize: 14, lineHeight: 21 },
+  compactConsentText: { color: '#C8C1C0', fontFamily: 'InterRegular', flex: 1, fontSize: 12, lineHeight: 17 },
+  detailsToggle: { width: '100%', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 6 },
+  detailsToggleText: { color: '#E8C9A0', fontFamily: 'InterSemibold', fontSize: 12 },
+  detailsToggleGlyph: { color: '#E8C9A0', fontFamily: 'InterSemibold', fontSize: 18, lineHeight: 18 },
   privacyLinks: { width: '100%', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: -8 },
   consentVersion: { color: '#AAA4AF', fontFamily: 'InterRegular', fontSize: 11 },
   privacyLink: { color: '#E8C9A0', fontFamily: 'InterSemibold', fontSize: 12, textDecorationLine: 'underline' },
