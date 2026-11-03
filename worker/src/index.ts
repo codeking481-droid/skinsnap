@@ -651,27 +651,27 @@ function fallbackRoutine(
   observations: Pick<AnalysisResult, 'imageQuality' | 'observations'>,
 ): RoutineGuidance {
   const visible = new Set(observations.observations.map(item => item.category));
-  const morningRoutine = [
-    'Use a gentle cleanser if needed, following the product label.',
-    'Apply a simple moisturizer suited to your skin preferences.',
-    'Finish with broad-spectrum sunscreen during daytime.',
-  ];
-  const eveningRoutine = [
-    'Cleanse gently and avoid scrubbing visible areas.',
-    'Apply a simple moisturizer to support comfortable-looking skin.',
-  ];
+  const morningRoutine = ['Use a gentle cleanser if needed, following the product label.'];
+  const eveningRoutine = ['Cleanse gently and avoid scrubbing visible areas.'];
+  if (visible.has('apparent-dryness')) {
+    morningRoutine.push('Apply a fragrance-free moisturizer with glycerin or hyaluronic acid for comfortable-looking skin.');
+    eveningRoutine.push('Apply a richer fragrance-free moisturizer to dry-looking areas, following the product label.');
+  } else if (visible.has('visible-shine')) {
+    morningRoutine.push('Use a lightweight, non-comedogenic moisturizer if needed, following the product label.');
+    eveningRoutine.push('Apply a lightweight moisturizer and avoid scrubbing or layering many products.');
+  } else if (visible.has('general-texture') || visible.has('natural-pores')) {
+    morningRoutine.push('Apply a simple moisturizer suited to your skin preferences.');
+    eveningRoutine.push('Apply a simple moisturizer and introduce only one new product at a time.');
+  } else {
+    morningRoutine.push('Apply a simple moisturizer suited to your skin preferences.');
+    eveningRoutine.push('Apply a simple moisturizer to support comfortable-looking skin.');
+  }
+  morningRoutine.push('Finish with broad-spectrum sunscreen during daytime.');
   const precautions = [
     'Introduce one new product at a time and patch test first.',
     'Stop if a product causes discomfort and seek professional advice for persistent concerns.',
   ];
-  if (observations.imageQuality === 'limited' || !visible.size) {
-    return { morningRoutine, eveningRoutine, precautions };
-  }
-  return {
-    morningRoutine,
-    eveningRoutine,
-    precautions,
-  };
+  return { morningRoutine, eveningRoutine, precautions };
 }
 
 async function getStoredAnalysis(env: Env, userId: string, idempotencyKey: string): Promise<Record<string, unknown> | null> {
@@ -866,6 +866,21 @@ async function handleHistory(env: Env, userId: string, url: URL): Promise<Respon
 }
 
 async function getUserRecord(env: Env, table: 'routines' | 'progress_snapshots', userId: string): Promise<Response> {
+  if (table === 'routines') {
+    const query = new URLSearchParams({
+      select: 'result,completed_at',
+      user_id: `eq.${userId}`,
+      status: 'eq.completed',
+      order: 'completed_at.desc',
+      limit: '1',
+    });
+    const response = await databaseRequest(env, `analysis_jobs?${query.toString()}`);
+    const rows: unknown = await readJson(response);
+    const latest = Array.isArray(rows) && isRecord(rows[0]) && isRecord(rows[0].result) ? rows[0] : null;
+    return json(latest
+      ? { data: latest.result, updated_at: latest.completed_at }
+      : { data: null });
+  }
   const query = new URLSearchParams({ select: 'data,updated_at', user_id: `eq.${userId}`, limit: '1' });
   const response = await databaseRequest(env, `${table}?${query.toString()}`);
   const rows: unknown = await readJson(response);

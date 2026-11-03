@@ -17,7 +17,7 @@ import { loadRoutineProgress, saveRoutineProgress } from '../routineStorage';
 import { loadCustomRoutine } from '../services/retentionApi';
 import { scheduledSteps, type CustomRoutine } from '../retention';
 import { MainBottomNav } from '../components/MainBottomNav';
-import { getRoutineProgressOwner } from '../services/userDataApi';
+import { getRoutineProgressOwner, loadCurrentRoutine } from '../services/userDataApi';
 import { responsiveScale } from '../responsive';
 import { loadAnalysisHistory, type AnalysisHistoryItem } from '../services/authApi';
 import {
@@ -95,9 +95,9 @@ export default function RoutineScreen() {
           setLoaded(true);
           return;
         }
-        const history = await loadAnalysisHistory();
+        const [history, currentRoutine] = await Promise.all([loadAnalysisHistory(), loadCurrentRoutine()]);
         if (!active) return;
-        const latest = history[0];
+        const latest = currentRoutine ?? history[0];
         let custom: CustomRoutine | null = null;
         try { custom = await loadCustomRoutine(); }
         catch { if (active) setCustomNotice('Routine editing is awaiting the server update or is temporarily unavailable. Your saved AI guidance is shown below.'); }
