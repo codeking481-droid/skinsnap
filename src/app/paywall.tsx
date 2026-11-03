@@ -77,7 +77,7 @@ export default function PaywallScreen() {
   const [closeMessage, setCloseMessage] = useState<string | null>(null);
   const scale = responsiveScale(width);
   const continueWithAccess = useCallback(() => {
-    router.replace(params.next === 'analysis' ? '/upload' : '/');
+    router.replace(params.next === 'analysis' ? '/analysis' : '/');
   }, [params.next]);
 
   useFocusEffect(useCallback(() => {
@@ -117,14 +117,14 @@ export default function PaywallScreen() {
   useEffect(() => {
     let active = true;
     getVerifiedEntitlement().then(async status => {
-      if (!active || !status.active) return;
+      if (!active || !status.active || params.next !== 'analysis') return;
       await markPaywallComplete();
       if (active) continueWithAccess();
     }).catch(() => {
       if (active) setNotice('Your existing subscription could not be verified. Please try again.');
     });
     return () => { active = false; };
-  }, [continueWithAccess]);
+  }, [continueWithAccess, params.next]);
 
   const packages = billingState?.kind === 'ready' ? billingState.packages : {};
   const selectedPackage = packages[selected];
@@ -157,6 +157,25 @@ export default function PaywallScreen() {
     && legalConfigured
     && hasSecureBackend()
     && (!downsell || (downsellReady && savingsPercent !== null));
+  const purchaseBlockedMessage = !SUBSCRIPTION_PURCHASES_ENABLED
+    ? 'Subscriptions are not enabled in this build.'
+    : !ageEligible
+      ? 'Complete age confirmation before purchasing.'
+      : !hasSession
+        ? sessionReason === 'expired'
+          ? 'Your secure session expired. Sign in again before purchasing.'
+          : 'Sign in is still being verified. Please retry in a moment.'
+        : !legalConfigured
+          ? 'The subscription terms are not configured in this build.'
+          : !hasSecureBackend()
+            ? 'The secure subscription service is unavailable.'
+            : !storeReady
+              ? billingState?.kind === 'error'
+                ? billingState.message
+                : 'Store prices are still loading. Please retry in a moment.'
+              : !selectedPackage
+                ? 'This subscription plan is unavailable from Google Play right now. Try Restore Purchases or choose another plan.'
+                : null;
 
   const continueFree = useCallback(async () => {
     try {
@@ -233,14 +252,18 @@ export default function PaywallScreen() {
   }, [closePaywall]));
 
   const buySelectedPlan = async () => {
-    if (!SUBSCRIPTION_PURCHASES_ENABLED || busy || !canPurchase) return;
+    if (busy) return;
+    if (!canPurchase) {
+      setNotice(purchaseBlockedMessage ?? 'This subscription cannot be purchased right now. Please retry.');
+      return;
+    }
     setBusy(true);
     const result = await purchasePlan(selected, selectedPackage);
     if (result.kind === 'active') {
       if (downsell) consumeDownsellClaim();
       try {
         await markPaywallComplete();
-        router.replace('/');
+        continueWithAccess();
         return;
       } catch {
         setNotice('Google Play confirmed your subscription, but SkinSnap could not save your onboarding progress. Please try again.');
@@ -403,8 +426,8 @@ export default function PaywallScreen() {
 
           <Pressable
             accessibilityRole="button"
-            accessibilityState={{ disabled: !canPurchase || busy }}
-            disabled={!canPurchase || busy}
+            accessibilityState={{ disabled: busy }}
+            disabled={busy}
             onPress={() => void buySelectedPlan()}
             style={[styles.cta, { minHeight: 50 * scale, borderRadius: 25 * scale, marginTop: 9 * scale, opacity: busy ? 0.65 : 1 }]}
           >

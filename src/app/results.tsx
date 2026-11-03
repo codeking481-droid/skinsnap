@@ -10,14 +10,8 @@ import { responsiveScale } from '../responsive';
 export default function ResultsScreen() {
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const { analysisResult, photoUri, analysisPreferences, setAnalysisResult, setPhotoUri, setPhotoUploadConsent } = usePhoto();
+  const { analysisResult, analysisPreferences } = usePhoto();
   const scale = responsiveScale(width);
-  const retake = () => {
-    setPhotoUri(null);
-    setPhotoUploadConsent(false);
-    setAnalysisResult(null);
-    router.replace('/upload');
-  };
 
   return (
     <View style={styles.screen}>
@@ -40,7 +34,7 @@ export default function ResultsScreen() {
             <View style={{ width: 42 * scale }} />
           </View>
           {analysisResult
-            ? <AnalysisReport result={analysisResult} photoUri={photoUri} preferences={analysisPreferences} scale={scale} onRetake={retake} />
+            ? <AnalysisReport result={analysisResult} preferences={analysisPreferences} scale={scale} />
             : <View style={styles.empty}>
               <Text accessibilityRole="header" style={[styles.heading, { fontSize: 28 * scale, lineHeight: 35 * scale }]}>
                 No analysis{' \n'}<Text style={styles.accent}>results available</Text>

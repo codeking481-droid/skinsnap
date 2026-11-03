@@ -53,9 +53,8 @@ export function presentObservation(observation: SkinObservation): PresentedObser
 }
 
 export function noObservationMessage(imageQuality: SkinAnalysisResult['imageQuality']): string {
-  return imageQuality === 'limited'
-    ? 'Limited detail in this light. Try soft window light, no direct sun, fill the oval for a clearer snapshot.'
-    : 'No distinct cosmetic features could be reliably described. This report does not add guesses.';
+  void imageQuality;
+  return 'No distinct cosmetic features could be reliably described. This report does not add guesses.';
 }
 
 export function buildSkinFocus(preferences: AnalysisPreferences, observations: readonly SkinObservation[]): FocusItem[] {

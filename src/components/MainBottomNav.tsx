@@ -1,6 +1,7 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
+import { getScanRoute } from '../navigation';
 
 type MainTab = 'home' | 'scan' | 'diary' | 'profile';
 type TabName = MainTab | null;
@@ -30,7 +31,7 @@ export function MainBottomNav({ active, bottomInset = 0, onScan }: { active: Tab
   return (
     <View style={[styles.bottomNav, { paddingBottom: Math.max(bottomInset, 10), paddingTop: 10 }]}>
       <Tab icon="home" label="Home" active={active === 'home'} onPress={() => router.replace('/')} />
-      <Tab icon="scan" label="Scan" active={active === 'scan'} onPress={onScan ?? (() => router.push('/upload'))} />
+      <Tab icon="scan" label="Scan" active={active === 'scan'} onPress={onScan ?? (() => router.push(getScanRoute()))} />
       <Tab icon="diary" label="Diary" active={active === 'diary'} onPress={() => router.push('/skin-diary')} />
       <Tab icon="profile" label="Profile" active={active === 'profile'} onPress={() => router.push('/settings')} />
     </View>

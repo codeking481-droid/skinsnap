@@ -136,11 +136,20 @@ export async function getVerifiedEntitlement(): Promise<EntitlementState> {
   if (!getApiKey()) return { active: false, reason: 'unconfigured' };
   try {
     const Purchases = await getConfiguredSdk();
-    const customerInfo = await Purchases.getCustomerInfo();
-    const entitlement = customerInfo.entitlements.active[PREMIUM_ENTITLEMENT_ID];
-    if (!entitlement?.isActive) return { active: false, reason: 'inactive' };
-    if (!hasVerifiedActiveEntitlement(entitlement)) return { active: false, reason: 'unverified' };
-    return { active: true, customerInfo };
+    const readEntitlement = (customerInfo: CustomerInfo): EntitlementState => {
+      const entitlement = customerInfo.entitlements.active[PREMIUM_ENTITLEMENT_ID];
+      if (!entitlement?.isActive) return { active: false, reason: 'inactive' };
+      if (!hasVerifiedActiveEntitlement(entitlement)) return { active: false, reason: 'unverified' };
+      return { active: true, customerInfo };
+    };
+    const current = readEntitlement(await Purchases.getCustomerInfo());
+    if (current.active || current.reason === 'unverified') return current;
+
+    // A reinstall, sign-out, or recreated guest session can produce a new
+    // RevenueCat app user ID. Reconcile with Google Play before locking out
+    // an already-paid customer.
+    const restored = await Purchases.restorePurchases();
+    return readEntitlement(restored);
   } catch {
     return { active: false, reason: 'error' };
   }

@@ -55,8 +55,7 @@ test('partial observations omit absent optional explanation and suggestion', () 
 
 test('empty and limited reports use honest non-fabricated observation messages', () => {
   assert.match(noObservationMessage('clear'), /does not add guesses/i);
-  assert.match(noObservationMessage('limited'), /limited detail in this light/i);
-  assert.match(noObservationMessage('limited'), /soft window light/i);
+  assert.equal(noObservationMessage('limited'), noObservationMessage('clear'));
 });
 
 test('long AI summaries and observations are preserved without truncation', () => {

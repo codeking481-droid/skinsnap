@@ -15,6 +15,7 @@ import {
 } from 'react-native';
 import { Camera, CameraView, type CameraType, type FlashMode, useCameraPermissions } from 'expo-camera';
 import * as ImagePicker from 'expo-image-picker';
+import { manipulateAsync, SaveFormat } from 'expo-image-manipulator';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import Svg, { Circle, Path } from 'react-native-svg';
@@ -29,6 +30,7 @@ import { loadPreferences } from '../preferences';
 import { AnalysisPreferencesForm } from '../components/AnalysisPreferencesForm';
 import { developmentAnalysisEnabled } from '../releasePolicy';
 import { getVerifiedEntitlement } from '../services/billing';
+import { verifyAuthenticatedSession } from '../services/session';
 import { responsiveScale } from '../responsive';
 
 export default function UploadScreen() {
@@ -87,6 +89,10 @@ export default function UploadScreen() {
   useFocusEffect(useCallback(() => {
     let active = true;
     setScanAccessChecked(false);
+    if (liveTest) {
+      setScanAccessChecked(true);
+      return () => { active = false; };
+    }
     void getVerifiedEntitlement().then(entitlement => {
       if (!active) return;
       if (!entitlement.active) {
@@ -98,7 +104,7 @@ export default function UploadScreen() {
       if (active) router.replace({ pathname: '/paywall', params: { next: 'analysis' } });
     });
     return () => { active = false; };
-  }, []));
+  }, [liveTest]));
 
   useFocusEffect(useCallback(() => {
     let active = true;
@@ -206,16 +212,24 @@ export default function UploadScreen() {
         return;
       }
 
-      const proceed = () => {
+      const proceed = async () => {
         setPhotoUploadConsent(true);
         if (liveTest) {
-          router.replace({ pathname: '/analysis', params: { mode: 'development' } });
+          const session = await verifyAuthenticatedSession();
+          if (session.valid) {
+            router.replace({ pathname: '/analysis', params: { mode: 'development' } });
+          } else {
+            router.replace({ pathname: '/sign-in', params: { continueScan: 'true', mode: 'development' } });
+          }
           return;
         }
         router.push({ pathname: '/paywall', params: { next: 'analysis' } });
       };
-      if (quality.check.warnings.length) Alert.alert('A retake may help', quality.check.message, [{ text: 'Retake', onPress: retakePhoto }, { text: 'Use this photo', onPress: proceed }]);
-      else proceed();
+      if (quality.check.warnings.length) {
+        Alert.alert('A retake may help', quality.check.message, [{ text: 'Retake', onPress: retakePhoto }, { text: 'Use this photo', onPress: () => { void proceed(); } }]);
+      } else {
+        await proceed();
+      }
     } catch {
       Alert.alert('Photo could not be checked', 'Please select a different photo and try again.');
     }
@@ -231,16 +245,41 @@ export default function UploadScreen() {
         Alert.alert('Camera capture failed', 'Please try again or choose a photo from your gallery.');
         return;
       }
+      const sourceDimensions = photo.width && photo.height
+        ? { width: photo.width, height: photo.height }
+        : await new Promise<{ width: number; height: number }>((resolve, reject) =>
+          Image.getSize(photo.uri, (width, height) => resolve({ width, height }), reject));
+      const cropWidth = Math.max(1, Math.round(sourceDimensions.width * 0.68));
+      const cropHeight = Math.min(
+        sourceDimensions.height,
+        Math.max(1, Math.round(cropWidth * (4 / 3))),
+      );
+      const cropY = Math.max(0, Math.min(
+        sourceDimensions.height - cropHeight,
+        Math.round((sourceDimensions.height - cropHeight) * 0.35),
+      ));
+      const facePhoto = await manipulateAsync(photo.uri, [{
+        crop: {
+          originX: Math.max(0, Math.round((sourceDimensions.width - cropWidth) / 2)),
+          originY: cropY,
+          width: cropWidth,
+          height: cropHeight,
+        },
+      }], { compress: 0.9, format: SaveFormat.JPEG });
+      if (!facePhoto.uri) throw new Error('face-crop-failed');
       setCameraReady(false);
       setPhotoMime('image/jpeg');
       setQuality(null);
       setFramingConfirmed(false);
-      setPhotoUri(photo.uri);
+      setPhotoUri(facePhoto.uri);
       setAnalysisResult(null);
       setPhotoUploadConsent(false);
       setPhotoConsent(false);
     } catch {
-      Alert.alert('Camera unavailable', 'Please try again or switch to a gallery photo instead.');
+      Alert.alert(
+        'Camera photo could not be prepared',
+        'We could not prepare the face-only preview. Please retake the photo or choose one from your gallery.',
+      );
     } finally {
       setIsCapturing(false);
       captureInProgress.current = false;

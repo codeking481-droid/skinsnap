@@ -12,6 +12,7 @@ type PhotoState = {
   setPhotoView: (view: AnalysisCaptureView) => void;
   photoUri: string | null;
   setPhotoUri: (uri: string | null) => void;
+  startNewAnalysisRequest: () => string | null;
   photoUploadConsent: boolean;
   photoUploadConsentVersion: string | null;
   setPhotoUploadConsent: (consent: boolean) => void;
@@ -39,6 +40,14 @@ export function PhotoProvider({ children }: { children: ReactNode }) {
     setAnalysisResult(result);
     return true;
   }, []);
+  const startNewAnalysisRequest = useCallback(() => {
+    if (!photoUri) return null;
+    const key = `analysis-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    selectedRequestKey.current = key;
+    setAnalysisRequestKey(key);
+    setAnalysisResult(null);
+    return key;
+  }, [photoUri]);
   const photoUploadConsent = isCurrentPhotoAnalysisConsent(photoUploadConsentVersion);
   const setPhotoUploadConsent = (consent: boolean) => {
     setPhotoUploadConsentVersion(consent ? PHOTO_ANALYSIS_CONSENT_VERSION : null);
@@ -52,12 +61,13 @@ export function PhotoProvider({ children }: { children: ReactNode }) {
     setPhotoView,
     photoUri,
     setPhotoUri,
+    startNewAnalysisRequest,
     photoUploadConsent,
     photoUploadConsentVersion,
     setPhotoUploadConsent,
     analysisResult,
     setAnalysisResult,
-  }), [acceptAnalysisResult, analysisRequestKey, analysisPreferences, photoView, analysisResult, photoUri, photoUploadConsent, photoUploadConsentVersion, setPhotoUri]);
+  }), [acceptAnalysisResult, analysisRequestKey, analysisPreferences, photoView, analysisResult, photoUri, photoUploadConsent, photoUploadConsentVersion, setPhotoUri, startNewAnalysisRequest]);
   return <PhotoContext.Provider value={value}>{children}</PhotoContext.Provider>;
 }
 

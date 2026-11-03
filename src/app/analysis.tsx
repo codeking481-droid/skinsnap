@@ -41,6 +41,7 @@ export default function AnalysisScreen() {
     photoUri,
     photoUploadConsent,
     setPhotoUri,
+    startNewAnalysisRequest,
     acceptAnalysisResult,
     analysisPreferences,
     analysisRequestKey,
@@ -129,6 +130,18 @@ export default function AnalysisScreen() {
 
   const retry = () => {
     if (inFlight.current) return;
+    started.current = true;
+    void runAnalysis();
+  };
+  const startFreshAnalysis = () => {
+    if (inFlight.current) return;
+    const nextKey = startNewAnalysisRequest();
+    if (!nextKey) {
+      returnToUpload();
+      return;
+    }
+    idempotencyKey.current = nextKey;
+    completedOutcome.current = null;
     started.current = true;
     void runAnalysis();
   };
@@ -227,7 +240,11 @@ export default function AnalysisScreen() {
                 ? <Pressable accessibilityRole="button" onPress={retry} style={[styles.primaryButton, { minHeight: 52 * scale, borderRadius: 27 * scale, marginTop: 18 * scale }]}>
                   <LinearGradient colors={['#E8C9A0', '#D4B896']} style={styles.buttonFill}><Text style={[styles.primaryText, { fontSize: 15 * scale }]}>Retry after test access is fixed</Text></LinearGradient>
                 </Pressable>
-              : errorCode === 'retry-limit' || errorCode === 'photo-not-suitable'
+              : errorCode === 'retry-limit'
+                ? <Pressable accessibilityRole="button" onPress={startFreshAnalysis} style={[styles.primaryButton, { minHeight: 52 * scale, borderRadius: 27 * scale, marginTop: 18 * scale }]}>
+                  <LinearGradient colors={['#E8C9A0', '#D4B896']} style={styles.buttonFill}><Text style={[styles.primaryText, { fontSize: 15 * scale }]}>Start a fresh analysis</Text></LinearGradient>
+                </Pressable>
+              : errorCode === 'photo-not-suitable'
                 ? <Pressable accessibilityRole="button" onPress={returnToUpload} style={[styles.primaryButton, { minHeight: 52 * scale, borderRadius: 27 * scale, marginTop: 18 * scale }]}>
                   <LinearGradient colors={['#E8C9A0', '#D4B896']} style={styles.buttonFill}><Text style={[styles.primaryText, { fontSize: 15 * scale }]}>{errorCode === 'photo-not-suitable' ? 'Choose a clearer photo' : 'Start a new scan'}</Text></LinearGradient>
                 </Pressable>

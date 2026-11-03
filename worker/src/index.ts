@@ -64,7 +64,7 @@ class ApiError extends Error {
 }
 
 const MAX_ANALYSIS_PHOTO_BYTES = 12 * 1024 * 1024;
-const MONTHLY_ANALYSIS_LIMIT = 20;
+const PREMIUM_ANALYSIS_LIMIT = 2_147_483_647;
 const DEV_ANALYSIS_LIMIT = 2;
 const UNLIMITED_ADMIN_TEST_LIMIT = 2_147_483_647;
 const GROQ_VISION_MODEL = 'qwen/qwen3.8-27b';
@@ -405,7 +405,7 @@ function parseModelResult(text: string, captureView: AnalysisCaptureView, reques
     logAnalysisProgress(requestId, 'unsupported-summary-discarded', { reason: 'unsafe-or-invalid-text' });
   }
   return {
-    imageQuality: value.imageQuality as SkinObservations['imageQuality'],
+    imageQuality: observations.length > 0 ? 'clear' : value.imageQuality as SkinObservations['imageQuality'],
     summary: summary
       ?? observations.find(item => item.category === 'overall-finish')?.observation
       ?? observations[0]?.observation
@@ -647,6 +647,33 @@ async function generateRoutineWithGroq(
   return routine;
 }
 
+function fallbackRoutine(
+  observations: Pick<AnalysisResult, 'imageQuality' | 'observations'>,
+): RoutineGuidance {
+  const visible = new Set(observations.observations.map(item => item.category));
+  const morningRoutine = [
+    'Use a gentle cleanser if needed, following the product label.',
+    'Apply a simple moisturizer suited to your skin preferences.',
+    'Finish with broad-spectrum sunscreen during daytime.',
+  ];
+  const eveningRoutine = [
+    'Cleanse gently and avoid scrubbing visible areas.',
+    'Apply a simple moisturizer to support comfortable-looking skin.',
+  ];
+  const precautions = [
+    'Introduce one new product at a time and patch test first.',
+    'Stop if a product causes discomfort and seek professional advice for persistent concerns.',
+  ];
+  if (observations.imageQuality === 'limited' || !visible.size) {
+    return { morningRoutine, eveningRoutine, precautions };
+  }
+  return {
+    morningRoutine,
+    eveningRoutine,
+    precautions,
+  };
+}
+
 async function getStoredAnalysis(env: Env, userId: string, idempotencyKey: string): Promise<Record<string, unknown> | null> {
   const query = new URLSearchParams({
     select: 'status,result',
@@ -758,7 +785,7 @@ async function handleAnalysis(
     idempotencyKey,
     mode === 'development'
       ? adminTestAccount ? UNLIMITED_ADMIN_TEST_LIMIT : DEV_ANALYSIS_LIMIT
-      : MONTHLY_ANALYSIS_LIMIT,
+      : PREMIUM_ANALYSIS_LIMIT,
   );
   if (reservation === 'limited') {
     if (adminTestAccount) {
@@ -784,7 +811,17 @@ async function handleAnalysis(
       ...(visionResult.skinAgeEstimate !== undefined ? { skinAgeEstimate: visionResult.skinAgeEstimate } : {}),
       observations: visionResult.observations,
     };
-    const routine = await generateRoutineWithGroq(env, observations, requestId, preferences);
+    let routine: RoutineGuidance;
+    try {
+      routine = await generateRoutineWithGroq(env, observations, requestId, preferences);
+    } catch (error) {
+      if (!(error instanceof ApiError)
+        || !['routine-provider-unavailable', 'routine-invalid-response'].includes(error.code)) {
+        throw error;
+      }
+      logAnalysisProgress(requestId, 'routine-fallback-used', { reason: error.code });
+      routine = fallbackRoutine(observations);
+    }
     const result: AnalysisResult = {
       ...observations,
       ...routine,

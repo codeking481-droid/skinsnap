@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Alert, Image, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
+import { Alert, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import type { AnalysisPreferences } from '../analysisQuality';
 import type { SkinAnalysisResult } from '../services/analysisApi';
@@ -9,36 +8,21 @@ import { ANALYSIS_ROUTINE_ROUTE, buildRoutinePreview, noObservationMessage, pres
 import { loadCustomRoutine } from '../services/retentionApi';
 import { getRoutineProgressOwner } from '../services/userDataApi';
 import { loadRoutineProgress } from '../routineStorage';
-import { getCreams, getPerfume, PERFUME_VIBES, type PerfumeVibe, type ProductIdea } from '../resultRecommendations';
-
-const INSIGHT_SECTIONS = [
-  { category: 'hydration', label: 'Hydration appearance', observationCategories: ['apparent-dryness'] },
-  { category: 'texture', label: 'Texture', observationCategories: ['general-texture', 'natural-pores'] },
-  { category: 'evenness', label: 'Evenness', observationCategories: ['uneven-looking-tone', 'color-variation'] },
-  { category: 'blemishes', label: 'Blemish appearance', observationCategories: ['visible-blemishes'] },
-] as const;
-const TIER_LABELS = ['Radiant', 'Great', 'Healthy', 'Balanced', 'Needs Care', 'Clear'] as const;
-const LIMITED_DETAIL_TITLE = 'Limited detail in this light';
-const LIMITED_DETAIL_TIP = 'Try soft window light, no direct sun, fill the oval for a clearer snapshot.';
+import { getCreams, type ProductIdea } from '../resultRecommendations';
 
 export function AnalysisReport({
   result,
-  photoUri,
   preferences,
   scale,
-  onRetake,
 }: {
   result: SkinAnalysisResult;
-  photoUri: string | null;
   preferences: AnalysisPreferences;
   scale: number;
-  onRetake: () => void;
 }) {
   const [customRoutine, setCustomRoutine] = useState<CustomRoutine | null>(null);
   const [checkedSteps, setCheckedSteps] = useState<string[]>([]);
   const [routineReady, setRoutineReady] = useState(false);
   const [routineLoadFailed, setRoutineLoadFailed] = useState(false);
-  const [selectedVibe, setSelectedVibe] = useState<PerfumeVibe | undefined>();
 
   useEffect(() => {
     let active = true;
@@ -67,10 +51,7 @@ export function AnalysisReport({
   }, [result.resultId]);
 
   const observations = useMemo(() => result.observations.map(presentObservation), [result.observations]);
-  const allInsightsUnavailable = INSIGHT_SECTIONS.every(section =>
-    !result.cosmeticInsights?.some(item => item.category === section.category));
   const creamIdeas = useMemo(() => getCreams(preferences, result.observations), [preferences, result.observations]);
-  const perfumeIdeas = useMemo(() => getPerfume(preferences, selectedVibe), [preferences, selectedVibe]);
   const preview = useMemo(() => buildRoutinePreview(result, customRoutine, checkedSteps, new Date().getDay()),
     [checkedSteps, customRoutine, result]);
   const serverPreview = useMemo(() => buildRoutinePreview(result, null, checkedSteps, new Date().getDay()),
@@ -92,84 +73,6 @@ export function AnalysisReport({
 
   return <View style={styles.report}>
     <Text accessibilityRole="header" style={[styles.completed, { fontSize: 10 * scale }]}>ANALYZED {analyzedAt.toUpperCase()} · COSMETIC OBSERVATIONS</Text>
-    <View style={[styles.snapshotWrap, { marginTop: 12 * scale, borderRadius: 16 * scale, padding: 14 * scale }]}>
-      {photoUri && <Image source={{ uri: photoUri }} style={[styles.photoThumb, { width: 58 * scale, height: 58 * scale, borderRadius: 29 * scale }]} resizeMode="cover" />}
-      <View accessibilityLabel={result.imageQuality === 'clear' ? 'Photo quality: clear enough for review' : 'Photo quality: limited'} style={[styles.qualityPill, { borderRadius: 12 * scale, paddingHorizontal: 8 * scale, paddingVertical: 4 * scale, marginTop: photoUri ? 8 * scale : 0 }]}>
-        <Text style={[styles.qualityPillText, { fontSize: 9 * scale }]}>{result.imageQuality === 'clear' ? 'CLEAR PHOTO REVIEW' : 'LIMITED PHOTO DETAIL'}</Text>
-      </View>
-      <Text style={[styles.snapshotTitle, { fontSize: 15 * scale, marginTop: photoUri ? 9 * scale : 0 }]}>Photo review</Text>
-      <Text style={[styles.snapshotCaption, { fontSize: 10 * scale, marginTop: 3 * scale }]}>
-        {result.imageQuality === 'clear' ? 'Photo detail was sufficient for review' : 'Photo detail was limited'}
-      </Text>
-    </View>
-
-    <View style={[styles.cosmeticSnapshot, { marginTop: 14 * scale, borderRadius: 16 * scale, padding: 13 * scale }]}>
-      <Text style={[styles.sectionTitle, { fontSize: 15 * scale }]}>Your cosmetic snapshot</Text>
-      <View style={[styles.insightGrid, { gap: 8 * scale, marginTop: 10 * scale }]}>
-        {INSIGHT_SECTIONS.map(section => {
-          const insight = result.cosmeticInsights?.find(item => item.category === section.category);
-          const supporting = result.observations.filter(item => (section.observationCategories as readonly string[]).includes(item.category));
-          return (
-            <View key={section.category} style={[styles.insightCard, { borderRadius: 12 * scale, padding: 10 * scale }]}>
-              <Text style={[styles.insightLabel, { fontSize: 10 * scale }]}>{section.label}</Text>
-              <Text style={[styles.insightTier, { fontSize: 13 * scale, marginTop: 4 * scale }]}>
-                {insight?.tier ?? LIMITED_DETAIL_TITLE}
-              </Text>
-              {insight && <View accessibilityLabel={`${section.label}: reported appearance tier ${insight.tier}`} style={[styles.tierTrack, { marginTop: 8 * scale, height: 5 * scale, borderRadius: 4 * scale }]}>
-                {TIER_LABELS.map((level) => (
-                  <View key={level} style={[styles.tierDot, { width: `${100 / TIER_LABELS.length - 2}%`, height: 5 * scale, borderRadius: 4 * scale }, level === insight.tier && styles.tierDotActive]} />
-                ))}
-              </View>}
-              {supporting.length > 0 && <Text style={[styles.insightEvidence, { fontSize: 9 * scale, lineHeight: 13 * scale, marginTop: 4 * scale }]}>
-                {supporting.map(item => item.observation).join(' ')}
-              </Text>}
-              {!insight && <Text style={[styles.insightEvidence, { fontSize: 9 * scale, lineHeight: 13 * scale, marginTop: 4 * scale }]}>
-                {LIMITED_DETAIL_TIP}
-              </Text>}
-            </View>
-          );
-        })}
-      </View>
-      <View style={[styles.ageEstimate, { marginTop: 10 * scale, borderRadius: 12 * scale, padding: 10 * scale }]}>
-        <Text style={[styles.insightLabel, { fontSize: 10 * scale }]}>Estimated skin age</Text>
-        <Text style={[styles.insightTier, { fontSize: 15 * scale, marginTop: 3 * scale }]}>
-          {result.skinAgeEstimate == null ? 'Not available for this photo' : `${result.skinAgeEstimate.value} · ${result.skinAgeEstimate.label}`}
-        </Text>
-        <Text style={[styles.insightEvidence, { fontSize: 9 * scale, lineHeight: 13 * scale, marginTop: 3 * scale }]}>
-          Cosmetic appearance estimate only, not your actual age or a measurement.
-        </Text>
-      </View>
-      <Text style={[styles.insightEvidence, { fontSize: 10 * scale, lineHeight: 14 * scale, marginTop: 8 * scale }]}>
-        {result.disclaimer}
-      </Text>
-      {result.limitations?.length ? <View style={[styles.limitations, { marginTop: 10 * scale, borderRadius: 12 * scale, padding: 10 * scale }]}>
-        <Text style={[styles.insightLabel, { fontSize: 10 * scale }]}>What may affect this report</Text>
-        {result.limitations.map((limitation, index) => <Text key={`${limitation}-${index}`} style={[styles.insightEvidence, { fontSize: 9 * scale, lineHeight: 13 * scale, marginTop: index ? 4 * scale : 5 * scale }]}>• {limitation}</Text>)}
-      </View> : null}
-    </View>
-
-    <View style={[styles.summaryCard, { borderRadius: 16 * scale, padding: 12 * scale, marginTop: 16 * scale }]}>
-      <Text style={[styles.summaryTitle, { fontSize: 13 * scale }]}>Summary</Text>
-      <Text style={[styles.summaryText, { fontSize: 12 * scale, lineHeight: 18 * scale, marginTop: 4 * scale }]}>{result.summary}</Text>
-    </View>
-
-    {result.imageQuality === 'limited' && (
-      <View style={[styles.qualityNotice, { borderRadius: 14 * scale, padding: 12 * scale, marginTop: 12 * scale }]}>
-        <Text style={[styles.qualityText, { fontSize: 11 * scale, lineHeight: 16 * scale }]}>{noObservationMessage('limited')}</Text>
-      </View>
-    )}
-    {allInsightsUnavailable && (
-      <View style={[styles.retakeCard, { borderRadius: 16 * scale, padding: 14 * scale, marginTop: 12 * scale }]}>
-        <Text style={[styles.retakeTitle, { fontSize: 13 * scale }]}>Want a clearer snapshot?</Text>
-        <Text style={[styles.retakeCopy, { fontSize: 11 * scale, lineHeight: 16 * scale, marginTop: 5 * scale }]}>
-          Tips: Soft window light, no direct sun, fill the oval, hold steady.
-        </Text>
-        <Pressable accessibilityRole="button" onPress={onRetake} style={[styles.retakeButton, { minHeight: 46 * scale, borderRadius: 24 * scale, marginTop: 11 * scale }]}>
-          <Text style={[styles.retakeButtonText, { fontSize: 13 * scale }]}>Retake</Text>
-        </Pressable>
-      </View>
-    )}
-
     <Text accessibilityRole="header" style={[styles.sectionTitle, { fontSize: 18 * scale, marginTop: 22 * scale }]}>Visible observations</Text>
     {observations.length ? observations.map((observation, index) => (
       <View key={`${result.observations[index].category}-${index}`} style={[styles.observation, { borderRadius: 16 * scale, padding: 12 * scale, marginTop: 10 * scale }]}>
@@ -219,57 +122,13 @@ export function AnalysisReport({
     )}
 
     <Text accessibilityRole="header" style={[styles.sectionTitle, { fontSize: 18 * scale, marginTop: 22 * scale }]}>
-      {result.observations.length ? 'Common picks for this observation in the UK' : 'Common UK routine picks'}
+      Common picks for this observation
     </Text>
     <View style={[styles.productList, { gap: 8 * scale, marginTop: 10 * scale }]}>
       {creamIdeas.map(product => (
         <ProductIdeaCard key={product.name} product={product} scale={scale} onPress={() => void openProduct(product)} />
       ))}
     </View>
-    <Text accessibilityRole="header" style={[styles.sectionTitle, { fontSize: 18 * scale, marginTop: 22 * scale }]}>Vibe matcher</Text>
-    {!perfumeIdeas.length && preferences.fragranceFree === 'prefer' ? (
-      <Text style={[styles.meta, { fontSize: 10 * scale, lineHeight: 15 * scale, marginTop: 8 * scale }]}>You prefer fragrance-free suggestions, so no fragrance ideas are shown.</Text>
-    ) : (
-      <>
-        <Text style={[styles.meta, { fontSize: 10 * scale, lineHeight: 15 * scale, marginTop: 6 * scale }]}>Pick today’s mood for a style idea to pair with your routine. This is not a skin-based match.</Text>
-        <View accessibilityRole="radiogroup" accessibilityLabel="Choose today's fragrance vibe" style={[styles.vibeChoices, { gap: 7 * scale, marginTop: 9 * scale }]}>
-          {PERFUME_VIBES.map(vibe => (
-            <Pressable
-              key={vibe}
-              accessibilityRole="radio"
-              accessibilityState={{ selected: selectedVibe === vibe }}
-              onPress={() => setSelectedVibe(vibe)}
-              style={[styles.vibeChoice, { borderRadius: 18 * scale, paddingHorizontal: 12 * scale, minHeight: 34 * scale }, selectedVibe === vibe && styles.vibeChoiceSelected]}
-            >
-              <Text style={[styles.vibeText, { fontSize: 10 * scale }, selectedVibe === vibe && styles.vibeTextSelected]}>{vibe}</Text>
-            </Pressable>
-          ))}
-        </View>
-        <View style={[styles.productList, { gap: 8 * scale, marginTop: 10 * scale }]}>
-          {perfumeIdeas.map(product => (
-            <ProductIdeaCard key={product.name} product={product} scale={scale} onPress={() => void openProduct(product)} />
-          ))}
-        </View>
-      </>
-    )}
-
-    <View style={[styles.actions, { marginTop: 18 * scale, gap: 8 * scale }]}>
-      <Pressable accessibilityRole="button" onPress={() => router.push('/skin-diary')} style={[styles.primaryAction, { minHeight: 50 * scale, borderRadius: 25 * scale }]}>
-        <LinearGradient colors={['#E8C9A0', '#D4B896']} style={styles.primaryFill}>
-          <Text style={[styles.primaryText, { fontSize: 14 * scale }]}>Add to diary</Text>
-        </LinearGradient>
-      </Pressable>
-      <View style={styles.secondaryRow}>
-        <Pressable accessibilityRole="button" onPress={() => router.push(ANALYSIS_ROUTINE_ROUTE)} style={[styles.secondaryAction, { minHeight: 46 * scale, borderRadius: 23 * scale }]}>
-          <Text style={[styles.secondaryText, { fontSize: 12 * scale }]}>View routine</Text>
-        </Pressable>
-        <Pressable accessibilityRole="button" onPress={() => void openProduct(creamIdeas[0])} style={[styles.secondaryAction, { minHeight: 46 * scale, borderRadius: 23 * scale }]}>
-          <Text style={[styles.secondaryText, { fontSize: 12 * scale }]}>Shop a product</Text>
-        </Pressable>
-      </View>
-    </View>
-
-    <Text style={[styles.disclaimer, { fontSize: 10 * scale, lineHeight: 15 * scale, marginTop: 14 * scale }]}>Lighting, camera quality and filters can affect the observations. Tiers and any age estimate are cosmetic tracking only, not a medical diagnosis. Skin-age estimates are not measurements of your actual age.</Text>
   </View>;
 }
 
@@ -280,7 +139,7 @@ function ProductIdeaCard({ product, scale, onPress }: { product: ProductIdea; sc
     <View style={[styles.productFooter, { marginTop: 8 * scale }]}>
       <Text style={[styles.meta, { fontSize: 9 * scale }]}>{product.priceLabel}</Text>
       <Pressable accessibilityRole="link" accessibilityLabel={`Check ${product.name} at ${product.retailer}`} onPress={onPress} hitSlop={8}>
-      <Text style={[styles.productLink, { fontSize: 10 * scale }]}>{product.retailer === 'Boots' ? 'See current price at Boots ›' : `View at ${product.retailer} ›`}</Text>
+      <Text style={[styles.productLink, { fontSize: 10 * scale }]}>Search globally for this product ›</Text>
       </Pressable>
     </View>
   </View>;

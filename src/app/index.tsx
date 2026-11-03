@@ -10,8 +10,9 @@ import { getRoutineProgressOwner } from '../services/userDataApi';
 import { loadAnalysisHistory, type AnalysisHistoryItem } from '../services/authApi';
 import { loadCustomRoutine, loadDiary } from '../services/retentionApi';
 import { scheduledSteps, type CustomRoutine, type DiaryEntry } from '../retention';
-import { buildRoutineSteps, restoreRoutineGuidance, routineStepIds } from '../routinePresentation';
+import { restoreRoutineGuidance, routineStepIds } from '../routinePresentation';
 import { responsiveScale } from '../responsive';
+import { getScanRoute } from '../navigation';
 
 type HomeData = {
   progress: RoutineProgress;
@@ -195,7 +196,7 @@ export default function HomeScreen() {
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Start a skin scan"
-              onPress={() => router.push('/upload')}
+              onPress={() => router.push(getScanRoute())}
               style={({ pressed }) => [styles.scanCta, { marginTop: 14 * scale, paddingHorizontal: 18 * scale, paddingVertical: 10 * scale, borderRadius: 22 * scale, opacity: pressed ? 0.82 : 1 }]}
             >
               <Text style={[styles.scanCtaText, { fontSize: 12 * scale }]}>Scan your skin</Text>
@@ -217,7 +218,7 @@ export default function HomeScreen() {
           <Text style={[styles.routineLabel, { marginTop: 18 * scale }]}>{data.routineLabel}</Text>
           <SectionHeading title="Your routine" trailing="See all" onPress={() => router.push('/routine')} />
           {data.totalCount === 0 ? (
-            <Pressable accessibilityRole="button" onPress={() => router.push('/upload')} style={[styles.emptyRoutine, { borderRadius: 18 * scale, padding: 18 * scale, marginTop: 10 * scale }]}>
+            <Pressable accessibilityRole="button" onPress={() => router.push(getScanRoute())} style={[styles.emptyRoutine, { borderRadius: 18 * scale, padding: 18 * scale, marginTop: 10 * scale }]}>
               <Text style={[styles.emptyRoutineTitle, { fontSize: 16 * scale }]}>No routine yet</Text>
               <Text style={[styles.emptyRoutineCopy, { fontSize: 11 * scale, lineHeight: 17 * scale }]}>Scan your skin to get guidance made for you.</Text>
               <Text style={[styles.emptyRoutineAction, { fontSize: 11 * scale }]}>Start your scan  ›</Text>

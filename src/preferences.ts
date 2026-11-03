@@ -1,5 +1,5 @@
-import { File, Paths } from 'expo-file-system';
 import { Platform } from 'react-native';
+import * as SecureStore from 'expo-secure-store';
 import { CURRENT_ONBOARDING_VERSION, getOnboardingResumeStep } from './flowLogic';
 import { isAdultEligibilityConfirmed } from './privacy';
 import { readBrowserValue, writeBrowserValue } from './platformStorage';
@@ -8,7 +8,6 @@ const KEY = 'skinsnap-preferences-v1';
 export type OnboardingStep = 1 | 2 | 3 | 4;
 export type SkinType = 'oily' | 'dry' | 'combination' | 'sensitive' | 'normal' | 'unsure';
 export type Preferences = { onboardingComplete: boolean; onboardingStep: OnboardingStep; onboardingVersion: number; ageConfirmed: boolean; paywallComplete: boolean; skinType: SkinType | null };
-const preferencesFile = () => new File(Paths.document, `${KEY}.json`);
 let cachedPreferences: Preferences | null = null;
 let preferenceLoad: Promise<Preferences> | null = null;
 const preferenceListeners = new Set<(value: Preferences) => void>();
@@ -53,9 +52,7 @@ export async function loadPreferences(): Promise<Preferences> {
 
 async function readPreferences(): Promise<Preferences> {
   if (Platform.OS === 'web') return parsePreferences(readBrowserValue(KEY));
-  const file = preferencesFile();
-  const raw = file.exists ? await file.text() : null;
-  return parsePreferences(raw);
+  return parsePreferences(await SecureStore.getItemAsync(KEY));
 }
 
 async function savePreferences(value: Preferences): Promise<void> {
@@ -63,9 +60,9 @@ async function savePreferences(value: Preferences): Promise<void> {
   if (Platform.OS === 'web') {
     writeBrowserValue(KEY, raw);
   } else {
-    const file = preferencesFile();
-    if (!file.exists) file.create({ intermediates: true });
-    await file.write(raw, { encoding: 'utf8' });
+    await SecureStore.setItemAsync(KEY, raw, {
+      keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK,
+    });
   }
   cachedPreferences = value;
   for (const listener of preferenceListeners) listener(value);
