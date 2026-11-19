@@ -738,13 +738,14 @@ async function handleAnalysis(
   const requestId = safeClientRequestId(request);
   let adminTestAccount = false;
   if (mode === 'development') {
+    const localDevelopmentTest = user.id.startsWith('dev-local-test');
     const allowedUserId = env.AI_DEV_TEST_USER_ID?.trim();
     const adminUserId = env.AI_ADMIN_TEST_USER_ID?.trim();
-    if (env.AI_DEV_TEST_ENABLED !== 'true' || (!allowedUserId && !adminUserId)) {
+    if (env.AI_DEV_TEST_ENABLED !== 'true') {
       throw new ApiError(404, 'not-found', 'This API endpoint does not exist.');
     }
     adminTestAccount = Boolean(adminUserId && user.id === adminUserId);
-    if (!adminTestAccount && user.id !== allowedUserId) {
+    if (!adminTestAccount && !localDevelopmentTest && user.id !== allowedUserId) {
       throw new ApiError(403, 'development-test-not-authorized', 'This development analysis is limited to its authorized test account.');
     }
   }
@@ -779,29 +780,28 @@ async function handleAnalysis(
     throw new ApiError(413, 'photo-too-large', 'The prepared image is too large. Choose a smaller image or retake the photo.');
   }
   logAnalysisProgress(requestId, 'photo-received', { photoBytes: file.size, mimeType: file.type });
-  const reservation = await reserveAnalysis(
-    env,
-    user.id,
-    idempotencyKey,
-    mode === 'development'
-      ? adminTestAccount ? UNLIMITED_ADMIN_TEST_LIMIT : DEV_ANALYSIS_LIMIT
-      : PREMIUM_ANALYSIS_LIMIT,
-  );
-  if (reservation === 'limited') {
-    if (adminTestAccount) {
-      throw new ApiError(429, 'admin-test-cap-reached', 'The administrator development analysis safety cap has been reached for the rolling 30-day period.');
+  if (mode === 'development') {
+    logAnalysisProgress(requestId, 'development-test-no-database');
+  } else {
+    const reservation = await reserveAnalysis(
+      env,
+      user.id,
+      idempotencyKey,
+      PREMIUM_ANALYSIS_LIMIT,
+    );
+    if (reservation === 'limited') {
+      throw new ApiError(429, 'rate-limited', 'You have reached the current analysis limit. Try again later.');
     }
-    throw new ApiError(429, 'rate-limited', 'You have reached the current analysis limit. Try again later.');
+    if (reservation === 'retry-limited') {
+      throw new ApiError(409, 'analysis-retry-limit', 'This request has used its retry limit. Start a new scan to try again.');
+    }
+    if (reservation === 'existing') {
+      const conflict = await getStoredAnalysis(env, user.id, idempotencyKey);
+      if (conflict?.status === 'completed' && isRecord(conflict.result)) return json(conflict.result);
+      throw new ApiError(409, 'request-in-progress', 'This analysis request was already received and is still being processed.');
+    }
+    logAnalysisProgress(requestId, 'quota-reserved');
   }
-  if (reservation === 'retry-limited') {
-    throw new ApiError(409, 'analysis-retry-limit', 'This request has used its retry limit. Start a new scan to try again.');
-  }
-  if (reservation === 'existing') {
-    const conflict = await getStoredAnalysis(env, user.id, idempotencyKey);
-    if (conflict?.status === 'completed' && isRecord(conflict.result)) return json(conflict.result);
-    throw new ApiError(409, 'request-in-progress', 'This analysis request was already received and is still being processed.');
-  }
-  logAnalysisProgress(requestId, 'quota-reserved');
   try {
     const visionResult = await analyzeWithGroqVision(env, file, requestId, captureView);
     const observations: Pick<AnalysisResult, 'imageQuality' | 'summary' | 'observations' | 'cosmeticInsights' | 'skinAgeEstimate'> = {
@@ -830,20 +830,26 @@ async function handleAnalysis(
       captureView,
       disclaimer: COSMETIC_DISCLAIMER,
     };
-    await updateAnalysis(env, user.id, idempotencyKey, result);
-    logAnalysisProgress(requestId, 'result-saved');
+    if (mode === 'premium') {
+      await updateAnalysis(env, user.id, idempotencyKey, result);
+      logAnalysisProgress(requestId, 'result-saved');
+    } else {
+      logAnalysisProgress(requestId, 'development-result-ready');
+    }
     return json(result, 201);
   } catch (error) {
     logAnalysisProgress(requestId, 'analysis-failed', {
       code: error instanceof ApiError && /^[a-z0-9-]{1,64}$/.test(error.code) ? error.code : 'unexpected-error',
     });
-    try {
-      await markAnalysisFailed(env, user.id, idempotencyKey);
-    } catch (failureError) {
-      console.error(
-        'SkinSnap could not release the failed analysis reservation',
-        failureError instanceof Error ? failureError.name : 'unknown error',
-      );
+    if (mode === 'premium') {
+      try {
+        await markAnalysisFailed(env, user.id, idempotencyKey);
+      } catch (failureError) {
+        console.error(
+          'SkinSnap could not release the failed analysis reservation',
+          failureError instanceof Error ? failureError.name : 'unknown error',
+        );
+      }
     }
     throw error;
   }
@@ -1065,7 +1071,7 @@ async function route(request: Request, env: Env): Promise<Response> {
       status: 204,
       headers: {
         'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
-        'Access-Control-Allow-Headers': `Authorization, apikey, Content-Type, Idempotency-Key, X-SkinSnap-Preferences, X-SkinSnap-Capture-View, ${ADULT_AGE_ASSERTION_HEADER}`,
+        'Access-Control-Allow-Headers': `Authorization, apikey, Content-Type, Idempotency-Key, X-SkinSnap-Preferences, X-SkinSnap-Capture-View, X-SkinSnap-Development-Test, ${ADULT_AGE_ASSERTION_HEADER}`,
         'Access-Control-Max-Age': '86400',
         ...(origin ? { 'Access-Control-Allow-Origin': origin, Vary: 'Origin' } : {}),
       },
@@ -1075,6 +1081,12 @@ async function route(request: Request, env: Env): Promise<Response> {
   if (url.pathname === '/v1/session' && request.method === 'GET') {
     const user = await authenticate(request, env);
     return json({ userId: user.id, revenueCatAppUserId: user.id });
+  }
+
+  if (url.pathname === '/v1/dev/analysis' && request.method === 'POST'
+    && env.AI_DEV_TEST_ENABLED === 'true'
+    && (request.headers.get('X-SkinSnap-Development-Test') === 'true' || !request.headers.has('Authorization'))) {
+    return handleAnalysis(request, env, { id: `dev-local-test-${crypto.randomUUID()}` }, 'development');
   }
 
   const user = await authenticate(request, env);

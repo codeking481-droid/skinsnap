@@ -417,28 +417,21 @@ async function performSkinAnalysis(
   if (!url) {
     throw new AnalysisRequestError('service-unavailable', 'Secure analysis is temporarily unavailable. Your photo has not been uploaded.');
   }
-  let session: Awaited<ReturnType<typeof verifyAuthenticatedSession>>;
-  try {
-    session = mode === 'premium'
-      ? await ensureAuthenticatedSession()
-      : await verifyAuthenticatedSession();
-  } catch {
-    logStageFailure('authentication', 'session-verification-failed');
-    throw new AnalysisRequestError('authentication-required', 'Your account could not be verified. Sign in again before requesting analysis.', 'authentication');
-  }
-  if (!session.valid) {
-    logStageFailure('authentication', `session-${session.reason}`, { requestId });
-    if (mode === 'development' && session.reason === 'missing') {
-      throw new AnalysisRequestError(
-        'authentication-required',
-        'Sign in to the authorized development test account before requesting analysis. No photo was sent.',
-        'authentication',
-      );
+  let token: string | null = null;
+  if (mode !== 'development') {
+    let session: Awaited<ReturnType<typeof verifyAuthenticatedSession>>;
+    try {
+      session = mode === 'premium'
+        ? await ensureAuthenticatedSession()
+        : await verifyAuthenticatedSession();
+    } catch {
+      logStageFailure('authentication', 'session-verification-failed');
+      throw new AnalysisRequestError('authentication-required', 'Your account could not be verified. Sign in again before requesting analysis.', 'authentication');
     }
-    throw new AnalysisRequestError(
-      'authentication-required',
-      sessionFailureMessage(session),
-    );
+    if (!session.valid) {
+      logStageFailure('authentication', `session-${session.reason}`, { requestId });
+      throw new AnalysisRequestError('authentication-required', sessionFailureMessage(session));
+    }
   }
   if (mode === 'premium') {
     const entitlement = await getVerifiedEntitlement();
@@ -450,16 +443,17 @@ async function performSkinAnalysis(
     }
   }
   if (__DEV__) console.info('[SkinSnap analysis]', { stage: 'connectivity', code: 'authenticated-json-ok', requestId, httpStatus: 200 });
-  let token: string | null;
-  try {
-    token = await getSessionToken();
-  } catch {
-    logStageFailure('authentication', 'session-token-unavailable');
-    throw new AnalysisRequestError('authentication-required', 'Your secure sign-in could not be read. Sign in again before requesting analysis.', 'authentication');
-  }
-  if (!token) {
-    logStageFailure('authentication', 'session-token-missing', { requestId });
-    throw new AnalysisRequestError('authentication-required', 'Sign-in is required before a photo can be sent securely.', 'authentication');
+  if (mode !== 'development') {
+    try {
+      token = await getSessionToken();
+    } catch {
+      logStageFailure('authentication', 'session-token-unavailable');
+      throw new AnalysisRequestError('authentication-required', 'Your secure sign-in could not be read. Sign in again before requesting analysis.', 'authentication');
+    }
+    if (!token) {
+      logStageFailure('authentication', 'session-token-missing', { requestId });
+      throw new AnalysisRequestError('authentication-required', 'Sign-in is required before a photo can be sent securely.', 'authentication');
+    }
   }
   if (mode === 'premium' && !isAnalysisResponseAllowed(true, Boolean(url), Boolean(token))) {
     throw new AnalysisRequestError('service-unavailable', 'Secure analysis is temporarily unavailable. Your photo has not been uploaded.');
@@ -506,7 +500,7 @@ async function performSkinAnalysis(
       const uploadRequest = createNativePhotoUploadRequest(
         photo.part,
         UploadType.MULTIPART,
-        `Bearer ${token}`,
+        token ? `Bearer ${token}` : '',
         idempotencyKey,
         controller.signal,
         ({ bytesSent, totalBytes }) => {
@@ -519,6 +513,7 @@ async function performSkinAnalysis(
         headers: {
           ...uploadRequest.options.headers,
           [ADULT_AGE_ASSERTION_HEADER]: '18+',
+          'X-SkinSnap-Development-Test': mode === 'development' ? 'true' : 'false',
           'X-SkinSnap-Preferences': JSON.stringify(validatedPreferences).replace(/[\u007f-\uffff]/g, char => '\\u' + char.charCodeAt(0).toString(16).padStart(4, '0')),
           'X-SkinSnap-Capture-View': validatedPhotoView,
         },
@@ -530,8 +525,9 @@ async function performSkinAnalysis(
       response = await fetch(endpoint, {
       method: 'POST',
       headers: {
-        Authorization: `Bearer ${token}`,
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
         [ADULT_AGE_ASSERTION_HEADER]: '18+',
+        'X-SkinSnap-Development-Test': mode === 'development' ? 'true' : 'false',
         'Idempotency-Key': idempotencyKey,
         'X-SkinSnap-Preferences': JSON.stringify(validatedPreferences).replace(/[\u007f-\uffff]/g, char => '\\u' + char.charCodeAt(0).toString(16).padStart(4, '0')),
         'X-SkinSnap-Capture-View': validatedPhotoView,
@@ -579,6 +575,9 @@ async function performSkinAnalysis(
 
   if (response.status === 401) {
     logStageFailure('authentication', serverErrorCode ?? 'http-401', diagnostic);
+    if (mode === 'development') {
+      throw new AnalysisRequestError('development-test-unavailable', 'The Expo development analysis endpoint could not start. No photo was analyzed.', 'authentication');
+    }
     throw new AnalysisRequestError('authentication-required', 'Your sign-in has expired. Sign in again to continue.', 'authentication');
   }
   if (response.status === 403) {

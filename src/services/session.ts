@@ -148,6 +148,9 @@ export async function ensureAuthenticatedSession(): Promise<SessionCheck> {
     const token = await getSessionToken();
     if (token) {
       const session = await verifyAuthenticatedSession();
+      if (!session.valid && session.reason === 'expired' && await isAnonymousSession()) {
+        await clearSessionToken();
+      } else {
       if (!session.valid && session.reason === 'identity-mismatch'
         && session.userId
         && session.revenueCatAppUserId
@@ -160,10 +163,11 @@ export async function ensureAuthenticatedSession(): Promise<SessionCheck> {
         }
       }
       return session;
+      }
     }
 
     const refreshToken = await getSessionValue(SESSION_REFRESH_TOKEN_KEY);
-    if (refreshToken) return { valid: false, reason: 'expired' };
+    if (refreshToken) await clearSessionToken();
 
     let anonymous;
     try {

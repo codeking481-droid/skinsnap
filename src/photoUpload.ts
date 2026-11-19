@@ -132,7 +132,7 @@ export function createNativePhotoUploadRequest(
       fieldName: PHOTO_UPLOAD_FIELD,
       mimeType: photo.type,
       headers: {
-        Authorization: authorization,
+        ...(authorization ? { Authorization: authorization } : {}),
         'Idempotency-Key': idempotencyKey,
       },
       signal,
