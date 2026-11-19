@@ -50,7 +50,7 @@ export function sanitizeRoutineProgress(value: unknown): RoutineProgress {
   const data = value as Record<string, unknown>;
   const validStep = (item: unknown): item is string =>
     typeof item === 'string'
-    && (/^(Morning|Evening)-[1-8]$/.test(item) || /^step-[a-zA-Z0-9-]{1,80}$/.test(item));
+    && (/^(Morning|Evening)-([1-8]|Cleanser)$/.test(item) || /^step-[a-zA-Z0-9-]{1,80}$/.test(item));
   const validDates = (item: unknown): item is string => {
     if (typeof item !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(item)) return false;
     const date = new Date(`${item}T00:00:00Z`);

@@ -163,8 +163,8 @@ export default function PaywallScreen() {
       ? 'Complete age confirmation before purchasing.'
       : !hasSession
         ? sessionReason === 'expired'
-          ? 'Your secure session expired. Sign in again before purchasing.'
-          : 'Sign in is still being verified. Please retry in a moment.'
+          ? 'Account verification expired. Please retry before purchasing.'
+          : 'Account verification is still being checked. Please retry in a moment.'
         : !legalConfigured
           ? 'The subscription terms are not configured in this build.'
           : !hasSecureBackend()
@@ -180,7 +180,7 @@ export default function PaywallScreen() {
   const continueFree = useCallback(async () => {
     try {
       await markPaywallComplete();
-      continueWithAccess();
+      router.replace(params.next === 'analysis' ? '/upload' : '/');
     } catch {
       setCloseMessage('Your choice could not be saved on this device. Please try again.');
     }
@@ -189,7 +189,7 @@ export default function PaywallScreen() {
   const closePaywall = useCallback(async () => {
     if (busy) return;
     if (params.next === 'analysis') {
-      router.replace('/');
+      router.replace('/upload');
       return;
     }
     if (downsell) {
@@ -282,7 +282,7 @@ export default function PaywallScreen() {
     const status = await restorePurchases();
     if (status.active) {
       if (!hasSecureBackend() || !hasSession) {
-        setNotice('A subscription is active, but secure sign-in is temporarily unavailable.');
+        setNotice('A subscription is active, but account verification is temporarily unavailable.');
       } else {
         try {
           await markPaywallComplete();

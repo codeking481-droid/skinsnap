@@ -66,9 +66,6 @@ export default function PrivacyScreen() {
           <Pressable accessibilityRole="link" onPress={() => router.push('/terms')} style={styles.linkButton}>
             <Text style={styles.linkText}>Terms and service information</Text>
           </Pressable>
-          <Pressable accessibilityRole="button" onPress={() => router.push('/sign-in')} style={styles.secondaryButton}>
-            <Text style={styles.secondaryText}>Account &amp; data settings</Text>
-          </Pressable>
         </View>
       </ScrollView>
     </View>

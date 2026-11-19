@@ -89,25 +89,19 @@ export default function HomeScreen() {
     let active = true;
     setData(createEmptyHomeData(refreshKey ? 'Refreshing saved history…' : null));
     void (async () => {
-      const issues: string[] = [];
       let owner: string | null = null;
       try {
         owner = await getRoutineProgressOwner();
-      } catch (cause) {
-        issues.push(cause instanceof Error ? cause.message : 'Your secure profile could not be checked.');
-      }
+      } catch {}
 
       let custom: CustomRoutine | null = null;
       let latest: AnalysisHistoryItem | null = null;
       let diary: DiaryEntry[] = [];
+      const localResults = await Promise.allSettled([loadCustomRoutine(), loadDiary()]);
+      if (localResults[0].status === 'fulfilled') custom = localResults[0].value;
+      if (localResults[1].status === 'fulfilled') diary = localResults[1].value.entries;
       if (owner) {
-        const results = await Promise.allSettled([loadCustomRoutine(), loadAnalysisHistory(), loadDiary()]);
-        if (results[0].status === 'fulfilled') custom = results[0].value;
-        else issues.push(results[0].reason instanceof Error ? results[0].reason.message : 'Your saved routine could not be loaded.');
-        if (results[1].status === 'fulfilled') latest = results[1].value[0] ?? null;
-        else issues.push(results[1].reason instanceof Error ? results[1].reason.message : 'Your saved observations could not be loaded.');
-        if (results[2].status === 'fulfilled') diary = results[2].value.entries;
-        else issues.push(results[2].reason instanceof Error ? results[2].reason.message : 'Your private diary could not be loaded.');
+        try { latest = (await loadAnalysisHistory())[0] ?? null; } catch {}
       }
 
       const weekday = (new Date().getDay() + 6) % 7;
@@ -152,9 +146,7 @@ export default function HomeScreen() {
         diary: diary.slice().sort((a, b) => b.date.localeCompare(a.date)).slice(0, 8),
         latest,
         routineLabel,
-        notice: issues.length
-          ? 'Remote history could not be refreshed. Your on-device routine is still available.'
-          : owner ? null : 'Saved history needs a connected profile. Your routine is available on this device.',
+        notice: null,
       });
     })().catch((cause: unknown) => {
       if (!active) return;
@@ -172,7 +164,7 @@ export default function HomeScreen() {
         <View style={[styles.page, { width: Math.min(width, 520), paddingTop: Math.max(insets.top, 14 * scale), paddingHorizontal: 18 * scale }]}>
           <View style={styles.header}>
             <View>
-              <Text style={[styles.welcome, { fontSize: 23 * scale, lineHeight: 29 * scale }]}>Welcome back,</Text>
+              <Text style={[styles.welcome, { fontSize: 23 * scale, lineHeight: 29 * scale }]}>Welcome to SkinSnap</Text>
             </View>
             <Pressable accessibilityRole="button" accessibilityLabel="Open profile and settings" onPress={() => router.push('/settings')} style={[styles.settingsButton, { width: 42 * scale, height: 42 * scale }]}>
               <SettingsGlyph />
@@ -193,14 +185,6 @@ export default function HomeScreen() {
           </View> : <View style={[styles.summary, { marginTop: 12 * scale, paddingVertical: 18 * scale }]}>
             <Text style={[styles.summaryLine, { fontSize: 15 * scale }]}>Your routine will appear after your first scan</Text>
             <Text style={[styles.updatedText, { fontSize: 12 * scale }]}>Your guidance will be made for you.</Text>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Start a skin scan"
-              onPress={() => router.push(getScanRoute())}
-              style={({ pressed }) => [styles.scanCta, { marginTop: 14 * scale, paddingHorizontal: 18 * scale, paddingVertical: 10 * scale, borderRadius: 22 * scale, opacity: pressed ? 0.82 : 1 }]}
-            >
-              <Text style={[styles.scanCtaText, { fontSize: 12 * scale }]}>Scan your skin</Text>
-            </Pressable>
           </View>}
 
           {data?.totalCount ? <View style={[styles.stats, { gap: 10 * scale, marginTop: 14 * scale }]}>
@@ -215,15 +199,10 @@ export default function HomeScreen() {
             </View>
           </View> : null}
 
-          <Text style={[styles.routineLabel, { marginTop: 18 * scale }]}>{data.routineLabel}</Text>
-          <SectionHeading title="Your routine" trailing="See all" onPress={() => router.push('/routine')} />
-          {data.totalCount === 0 ? (
-            <Pressable accessibilityRole="button" onPress={() => router.push(getScanRoute())} style={[styles.emptyRoutine, { borderRadius: 18 * scale, padding: 18 * scale, marginTop: 10 * scale }]}>
-              <Text style={[styles.emptyRoutineTitle, { fontSize: 16 * scale }]}>No routine yet</Text>
-              <Text style={[styles.emptyRoutineCopy, { fontSize: 11 * scale, lineHeight: 17 * scale }]}>Scan your skin to get guidance made for you.</Text>
-              <Text style={[styles.emptyRoutineAction, { fontSize: 11 * scale }]}>Start your scan  ›</Text>
-            </Pressable>
-          ) : <View style={styles.routineCards}>
+          {data.totalCount > 0 && <>
+            <Text style={[styles.routineLabel, { marginTop: 18 * scale }]}>{data.routineLabel}</Text>
+            <SectionHeading title="Your routine" trailing="See all" onPress={() => router.push('/routine')} />
+            <View style={styles.routineCards}>
             <Pressable accessibilityRole="button" onPress={() => router.push('/routine')} style={({ pressed }) => [styles.routineCard, { minHeight: 77 * scale, borderRadius: 17 * scale, paddingHorizontal: 12 * scale, gap: 11 * scale, opacity: pressed ? 0.82 : 1 }]}>
               <View style={[styles.routineIcon, { width: 48 * scale, height: 48 * scale, borderRadius: 14 * scale }]}><RoutineIcon size={29 * scale} /></View>
               <View style={styles.routineCopy}>
@@ -240,7 +219,8 @@ export default function HomeScreen() {
               </View>
               <Text style={styles.chevron}>›</Text>
             </Pressable>
-          </View>}
+            </View>
+          </>}
           <SectionHeading title="Skin Diary" trailing={data ? `${data.diary.length} ${data.diary.length === 1 ? 'check-in' : 'check-ins'}` : undefined} onPress={() => router.push('/skin-diary')} />
           {data?.diary.length ? (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[styles.diaryStrip, { gap: 10 * scale }]}>
@@ -267,12 +247,6 @@ export default function HomeScreen() {
               <Text style={[styles.latestEyebrow, { fontSize: 9 * scale }]}>LATEST SAVED OBSERVATIONS</Text>
               <Text numberOfLines={2} style={[styles.latestSummary, { fontSize: 12 * scale, lineHeight: 17 * scale }]}>{data.latest.summary}</Text>
               <Text style={[styles.sectionAction, { marginTop: 7 * scale, fontSize: 11 * scale }]}>View observations ›</Text>
-            </Pressable>
-          )}
-          {data?.notice && (
-            <Pressable accessibilityRole="button" accessibilityLabel="Retry loading saved dashboard data" onPress={() => setRefreshKey(value => value + 1)} style={[styles.notice, { borderRadius: 13 * scale, padding: 11 * scale }]}>
-              <Text style={[styles.noticeText, { fontSize: 10 * scale, lineHeight: 15 * scale }]}>{data.notice}</Text>
-              <Text style={[styles.noticeAction, { fontSize: 10 * scale }]}>Tap to retry</Text>
             </Pressable>
           )}
         </View>

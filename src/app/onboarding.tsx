@@ -5,7 +5,7 @@ import { router } from 'expo-router';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { loadPreferences, markOnboardingComplete, saveOnboardingSkinType, saveOnboardingStep, type SkinType } from '../preferences';
-import { getNextAppFlowRoute, getOnboardingResumeStep } from '../flowLogic';
+import { getOnboardingResumeStep } from '../flowLogic';
 import { MINIMUM_USER_AGE } from '../privacy';
 import { responsiveScale } from '../responsive';
 
@@ -143,7 +143,7 @@ export default function OnboardingScreen() {
         return;
       }
       await markOnboardingComplete(ageConfirmed);
-      router.replace(getNextAppFlowRoute('onboarding'));
+      router.replace('/upload');
     } catch {
       setTransitioning(false);
       Alert.alert('Could not save your progress', 'Please check your device storage and try again.');

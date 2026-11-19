@@ -167,14 +167,14 @@ export default function SettingsScreen() {
           <Text style={styles.intro}>Your account, preferences and privacy in one place.</Text>
         </View>
 
-        <Pressable accessibilityRole="button" onPress={() => router.push('/sign-in')} style={styles.identityCard}>
+        <View style={styles.identityCard}>
           <View style={styles.avatar}><Svg width={29} height={29} viewBox="0 0 24 24" fill="none" stroke="#E8C9A0" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round"><Circle cx="12" cy="8" r="4" /><Path d="M4 21a8 8 0 0 1 16 0" /></Svg></View>
           <View style={styles.identityCopy}>
             <Text style={styles.identityTitle}>SkinSnap profile</Text>
             <Text style={styles.identityDetail}>{accountStatus}</Text>
           </View>
           <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#858183" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><Path d="m9 18 6-6-6-6" /></Svg>
-        </Pressable>
+        </View>
 
         <ProfileSection title="YOUR SKIN">
           <ProfileRow icon="preferences" title="Skin preferences" detail="Your self-described preferences" onPress={() => router.push('/skin-preferences')} />

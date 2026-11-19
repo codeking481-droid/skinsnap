@@ -1,17 +1,42 @@
 import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import Svg, { Path } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { usePhoto } from '../PhotoContext';
 import { AnalysisReport } from '../components/AnalysisReport';
 import { responsiveScale } from '../responsive';
+import { getVerifiedEntitlement } from '../services/billing';
+import { useEffect, useState } from 'react';
 
 export default function ResultsScreen() {
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
+  const params = useLocalSearchParams<{ mode?: string }>();
   const { analysisResult, analysisPreferences } = usePhoto();
   const scale = responsiveScale(width);
+  const [accessChecked, setAccessChecked] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    if (params.mode === 'development') {
+      setAccessChecked(true);
+      return () => { active = false; };
+    }
+    void getVerifiedEntitlement().then(entitlement => {
+      if (!active) return;
+      if (!entitlement.active) {
+        router.replace({ pathname: '/paywall', params: { next: 'analysis' } });
+        return;
+      }
+      setAccessChecked(true);
+    }).catch(() => {
+      if (active) router.replace({ pathname: '/paywall', params: { next: 'analysis' } });
+    });
+    return () => { active = false; };
+  }, []);
+
+  if (!accessChecked) return <View style={styles.screen} />;
 
   return (
     <View style={styles.screen}>
@@ -34,7 +59,7 @@ export default function ResultsScreen() {
             <View style={{ width: 42 * scale }} />
           </View>
           {analysisResult
-            ? <AnalysisReport result={analysisResult} preferences={analysisPreferences} scale={scale} />
+            ? <AnalysisReport result={analysisResult} preferences={analysisPreferences} scale={scale} onRetake={() => router.replace('/upload')} />
             : <View style={styles.empty}>
               <Text accessibilityRole="header" style={[styles.heading, { fontSize: 28 * scale, lineHeight: 35 * scale }]}>
                 No analysis{' \n'}<Text style={styles.accent}>results available</Text>
@@ -49,6 +74,15 @@ export default function ResultsScreen() {
                 </LinearGradient>
               </Pressable>
             </View>}
+          {analysisResult && (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => router.replace('/')}
+              style={({ pressed }) => [styles.finish, { borderRadius: 27 * scale, minHeight: 52 * scale, marginTop: 18 * scale, opacity: pressed ? 0.86 : 1 }]}
+            >
+              <Text style={[styles.finishText, { fontSize: 15 * scale }]}>Finish</Text>
+            </Pressable>
+          )}
         </View>
       </ScrollView>
     </View>
@@ -69,4 +103,6 @@ const styles = StyleSheet.create({
   cta: { width: '100%', overflow: 'hidden', borderColor: '#E8C9A0', borderWidth: 0.7 },
   ctaFill: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9 },
   ctaText: { color: '#181613', fontFamily: 'InterExtraBold' },
+  finish: { width: '100%', alignItems: 'center', justifyContent: 'center', backgroundColor: '#E8C9A0' },
+  finishText: { color: '#181613', fontFamily: 'InterExtraBold' },
 });

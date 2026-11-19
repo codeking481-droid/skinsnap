@@ -20,7 +20,6 @@ function stageLabel(stage: string | null): string {
     case 'file-access': return 'PREPARED FILE';
     case 'multipart': return 'UPLOAD FORM';
     case 'upload': return 'SECURE REQUEST (UPLOAD + ANALYSIS)';
-    case 'authentication': return 'AUTHENTICATION';
     case 'quota': return 'ANALYSIS LIMIT';
     case 'vision': return 'GROQ PHOTO ANALYSIS';
     case 'gemini': return 'GEMINI';
@@ -91,7 +90,9 @@ export default function AnalysisScreen() {
       completedOutcome.current = { result };
       if (!active.current) return;
       if (!acceptAnalysisResult(idempotencyKey.current, result)) return;
-      router.replace('/results');
+      router.replace(developmentTestMode
+        ? { pathname: '/results', params: { mode: 'development' } }
+        : '/results');
     } catch (error) {
       const code = error instanceof AnalysisRequestError ? error.code : 'network-error';
       completedOutcome.current = {
@@ -114,7 +115,11 @@ export default function AnalysisScreen() {
     if (completed) {
       setBusy(false);
       if ('result' in completed) {
-        router.replace(acceptAnalysisResult(idempotencyKey.current, completed.result) ? '/results' : '/upload');
+        router.replace(acceptAnalysisResult(idempotencyKey.current, completed.result)
+          ? (developmentTestMode
+            ? { pathname: '/results', params: { mode: 'development' } }
+            : '/results')
+          : '/upload');
       } else {
         setErrorCode(completed.code);
         setErrorStage(completed.stage);
@@ -148,11 +153,6 @@ export default function AnalysisScreen() {
 
   const returnToPlans = () => router.replace('/paywall');
   const returnToUpload = () => backOrReplace('/upload');
-  const continueWithSignIn = () => router.push({
-    pathname: '/sign-in',
-    params: { continueScan: 'true', ...(developmentTestMode ? { mode: 'development' } : {}) },
-  });
-
   if (busy) {
     return <CinematicSkinScanner onBack={returnToUpload} />;
   }
@@ -217,18 +217,12 @@ export default function AnalysisScreen() {
                     ? 'No AI analysis or routine generation was started for this attempt. Please wait for the account allowance to become available before starting another scan.'
                   : errorCode === 'photo-unavailable'
                     ? 'Image conversion and file checks happen before upload. A preparation retry does not consume the server-side AI quota; the request key stays unchanged.'
-                    : errorCode === 'authentication-required'
-                      ? 'A secure account is required for this analysis. Your photo was not uploaded; sign in, return here and retry when you are ready.'
                     : 'Your photo helps create skin insights and a routine. Results appear when your analysis is complete.'}
             </Text>
           </View>
 
           {!busy && <View style={styles.actions}>
-            {errorCode === 'authentication-required'
-              ? <Pressable accessibilityRole="button" onPress={continueWithSignIn} style={({ pressed }) => [styles.primaryButton, { minHeight: 52 * scale, borderRadius: 27 * scale, marginTop: 18 * scale, opacity: pressed ? 0.84 : 1 }]}>
-                <LinearGradient colors={['#E8C9A0', '#D4B896']} style={styles.buttonFill}><Text style={[styles.primaryText, { fontSize: 15 * scale }]}>Sign in to continue</Text></LinearGradient>
-              </Pressable>
-              : errorCode === 'subscription-required'
+            {errorCode === 'subscription-required'
               ? <Pressable accessibilityRole="button" onPress={returnToPlans} style={({ pressed }) => [styles.primaryButton, { minHeight: 52 * scale, borderRadius: 27 * scale, marginTop: 18 * scale, opacity: pressed ? 0.84 : 1 }]}>
                 <LinearGradient colors={['#E8C9A0', '#D4B896']} style={styles.buttonFill}><Text style={[styles.primaryText, { fontSize: 15 * scale }]}>View subscription options</Text></LinearGradient>
               </Pressable>

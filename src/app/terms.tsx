@@ -18,7 +18,6 @@ export default function TermsScreen() {
     <Text style={styles.copy}>When subscription purchases are available in your build and store, the current localized price and renewal period are shown before confirmation. Google Play processes Android purchases and manages cancellation and refund requests under its policies and applicable law. Account deletion does not cancel a store subscription.</Text>
     <Pressable accessibilityRole="link" onPress={() => void Linking.openURL('https://play.google.com/store/account/subscriptions')} style={styles.button}><Text style={styles.link}>Manage Google Play subscriptions</Text></Pressable>
     <Pressable accessibilityRole="link" onPress={() => router.push('/privacy')} style={styles.button}><Text style={styles.link}>Privacy and data controls</Text></Pressable>
-    <Pressable accessibilityRole="button" onPress={() => router.push('/sign-in')} style={styles.button}><Text style={styles.link}>Account settings and deletion</Text></Pressable>
     {published?.startsWith('https://') && <Pressable accessibilityRole="link" onPress={() => void Linking.openURL(published)} style={styles.button}><Text style={styles.link}>Open published terms</Text></Pressable>}
   </ScrollView></View>;
 }

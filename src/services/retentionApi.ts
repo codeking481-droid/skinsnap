@@ -2,9 +2,42 @@ import { ensureAuthenticatedSession, getSessionToken, sessionFailureMessage } fr
 import { parseSavedPreferences, parseCustomRoutine, parseDiaryEntry, restoreDiaryEntry, type SavedSkinPreferences, type CustomRoutine, type DiaryEntry } from '../retention';
 import { File, Paths } from 'expo-file-system';
 import { Platform } from 'react-native';
-import { readBrowserValue, writeBrowserValue } from '../platformStorage';
+import { readBrowserValue, removeBrowserValue, writeBrowserValue } from '../platformStorage';
 
 const LOCAL_DIARY_KEY = 'skinsnap_diary_entries';
+const LOCAL_CUSTOM_ROUTINE_KEY = 'skinsnap_custom_routine';
+
+function localCustomRoutineFile(): File {
+  return new File(Paths.document, LOCAL_CUSTOM_ROUTINE_KEY + '.json');
+}
+
+async function readLocalCustomRoutine(): Promise<CustomRoutine | null> {
+  const raw = Platform.OS === 'web'
+    ? readBrowserValue(LOCAL_CUSTOM_ROUTINE_KEY)
+    : localCustomRoutineFile().exists ? await localCustomRoutineFile().text() : null;
+  if (!raw) return null;
+  return parseCustomRoutine(JSON.parse(raw));
+}
+
+async function writeLocalCustomRoutine(value: CustomRoutine): Promise<void> {
+  const raw = JSON.stringify(parseCustomRoutine(value));
+  if (Platform.OS === 'web') {
+    writeBrowserValue(LOCAL_CUSTOM_ROUTINE_KEY, raw);
+    return;
+  }
+  const file = localCustomRoutineFile();
+  if (!file.exists) file.create({ intermediates: true });
+  await file.write(raw, { encoding: 'utf8' });
+}
+
+async function deleteLocalCustomRoutine(): Promise<void> {
+  if (Platform.OS === 'web') {
+    removeBrowserValue(LOCAL_CUSTOM_ROUTINE_KEY);
+    return;
+  }
+  const file = localCustomRoutineFile();
+  if (file.exists) file.delete();
+}
 
 function localDiaryFile(): File {
   return new File(Paths.document, LOCAL_DIARY_KEY + '.json');
@@ -71,13 +104,27 @@ export async function loadSkinPreferences(): Promise<SavedSkinPreferences | null
 export async function saveSkinPreferences(value: SavedSkinPreferences): Promise<void> { await request('preferences', 'PUT', parseSavedPreferences(value)); }
 export async function resetSkinPreferences(): Promise<void> { await request('preferences', 'DELETE'); }
 export async function loadCustomRoutine(): Promise<CustomRoutine | null> {
-  const v = data(await request('routine/custom'));
-  // Legacy generic records are left untouched; the existing AI history remains the fallback.
-  if (v == null || (typeof v === 'object' && !Array.isArray(v) && !('version' in v))) return null;
-  return parseCustomRoutine(v);
+  const local = await readLocalCustomRoutine();
+  if (local) return local;
+  try {
+    const v = data(await request('routine/custom'));
+    if (v == null || (typeof v === 'object' && !Array.isArray(v) && !('version' in v))) return null;
+    const routine = parseCustomRoutine(v);
+    await writeLocalCustomRoutine(routine);
+    return routine;
+  } catch {
+    return null;
+  }
 }
-export async function saveCustomRoutine(value: CustomRoutine): Promise<void> { await request('routine/custom', 'PUT', parseCustomRoutine(value)); }
-export async function deleteCustomRoutine(): Promise<void> { await request('routine/custom', 'DELETE'); }
+export async function saveCustomRoutine(value: CustomRoutine): Promise<void> {
+  const routine = parseCustomRoutine(value);
+  await writeLocalCustomRoutine(routine);
+  try { await request('routine/custom', 'PUT', routine); } catch { /* local routine remains available offline */ }
+}
+export async function deleteCustomRoutine(): Promise<void> {
+  await deleteLocalCustomRoutine();
+  try { await request('routine/custom', 'DELETE'); } catch { /* local removal is complete */ }
+}
 export async function loadDiary(): Promise<{ entries: DiaryEntry[]; recovered: number; skipped: number }> {
   try {
     const v = await request('diary');

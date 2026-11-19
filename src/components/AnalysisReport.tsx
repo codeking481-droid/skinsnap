@@ -9,15 +9,26 @@ import { loadCustomRoutine } from '../services/retentionApi';
 import { getRoutineProgressOwner } from '../services/userDataApi';
 import { loadRoutineProgress } from '../routineStorage';
 import { getCreams, type ProductIdea } from '../resultRecommendations';
+import { routineFromAnalysis } from '../retention';
+import { saveCustomRoutine } from '../services/retentionApi';
+
+const INSIGHT_SECTIONS = [
+  { category: 'tone' },
+  { category: 'texture' },
+  { category: 'finish' },
+  { category: 'visible-marks' },
+] as const;
 
 export function AnalysisReport({
   result,
   preferences,
   scale,
+  onRetake,
 }: {
   result: SkinAnalysisResult;
   preferences: AnalysisPreferences;
   scale: number;
+  onRetake?: () => void;
 }) {
   const [customRoutine, setCustomRoutine] = useState<CustomRoutine | null>(null);
   const [checkedSteps, setCheckedSteps] = useState<string[]>([]);
@@ -28,6 +39,7 @@ export function AnalysisReport({
     let active = true;
     void (async () => {
       try {
+        await saveCustomRoutine(routineFromAnalysis(result));
         const [owner, custom] = await Promise.all([
           getRoutineProgressOwner(),
           loadCustomRoutine(),
@@ -57,6 +69,8 @@ export function AnalysisReport({
   const serverPreview = useMemo(() => buildRoutinePreview(result, null, checkedSteps, new Date().getDay()),
     [checkedSteps, result]);
   const routine = preview ?? serverPreview;
+  const allInsightsMissing = INSIGHT_SECTIONS.every(section =>
+    !result.cosmeticInsights?.some(item => item.category === section.category));
   const analyzedAt = new Intl.DateTimeFormat(undefined, {
     month: 'short',
     day: 'numeric',
@@ -73,6 +87,17 @@ export function AnalysisReport({
 
   return <View style={styles.report}>
     <Text accessibilityRole="header" style={[styles.completed, { fontSize: 10 * scale }]}>ANALYZED {analyzedAt.toUpperCase()} · COSMETIC OBSERVATIONS</Text>
+    {allInsightsMissing && (
+      <View style={[styles.retakeCard, { borderRadius: 16 * scale, padding: 14 * scale, marginTop: 12 * scale }]}>
+        <Text style={[styles.retakeTitle, { fontSize: 14 * scale }]}>A retake can give clearer tips</Text>
+        <Text style={[styles.retakeCopy, { fontSize: 11 * scale, lineHeight: 17 * scale, marginTop: 6 * scale }]}>
+          {'Tips: Soft window light, no direct sun, fill the oval, hold steady.'}
+        </Text>
+        <Pressable accessibilityRole="button" onPress={onRetake} style={[styles.retakeButton, { minHeight: 44 * scale, borderRadius: 22 * scale, marginTop: 10 * scale }]}>
+          <Text style={[styles.retakeButtonText, { fontSize: 12 * scale }]}>Retake photo</Text>
+        </Pressable>
+      </View>
+    )}
     <Text accessibilityRole="header" style={[styles.sectionTitle, { fontSize: 18 * scale, marginTop: 22 * scale }]}>Visible observations</Text>
     {observations.length ? observations.map((observation, index) => (
       <View key={`${result.observations[index].category}-${index}`} style={[styles.observation, { borderRadius: 16 * scale, padding: 12 * scale, marginTop: 10 * scale }]}>

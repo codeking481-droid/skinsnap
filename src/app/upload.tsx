@@ -212,7 +212,7 @@ export default function UploadScreen() {
           if (session.valid) {
             router.replace({ pathname: '/analysis', params: { mode: 'development' } });
           } else {
-            router.replace({ pathname: '/sign-in', params: { continueScan: 'true', mode: 'development' } });
+            router.replace({ pathname: '/analysis', params: { mode: 'development' } });
           }
           return;
         }
@@ -424,7 +424,7 @@ export default function UploadScreen() {
             style={styles.compactConsentRow}
           >
             <View style={[styles.checkbox, framingConfirmed && styles.checkboxActive]}>{framingConfirmed && <Text style={styles.checkmark}>✓</Text>}</View>
-            <Text style={styles.compactConsentText}>Face is clearly visible and fills the guide.</Text>
+            <Text style={styles.compactConsentText}>I confirm my face fills more than 40% of the guide and is clearly visible.</Text>
           </Pressable>
           <Pressable
             accessibilityRole="checkbox"

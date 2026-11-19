@@ -20,6 +20,7 @@ import { MainBottomNav } from '../components/MainBottomNav';
 import { getRoutineProgressOwner, loadCurrentRoutine } from '../services/userDataApi';
 import { responsiveScale } from '../responsive';
 import { loadAnalysisHistory, type AnalysisHistoryItem } from '../services/authApi';
+import type { SkinAnalysisResult } from '../services/analysisApi';
 import {
   buildRoutineSteps,
   restoreRoutineGuidance,
@@ -87,24 +88,20 @@ export default function RoutineScreen() {
         setOwner(accountId);
         setChecked(savedProgress.checkedSteps);
         setCompletedDays(savedProgress.completedDays);
-        if (!accountId) {
-          setRoutine(null);
-          setGeneralRoutine(false);
-          setSafetyNotice(null);
-          setSyncStatus(accountMessage ?? 'Your routine will appear after your first scan.');
-          setLoaded(true);
-          return;
+        let history: AnalysisHistoryItem[] = [];
+        let latest: SkinAnalysisResult | AnalysisHistoryItem | null = null;
+        if (accountId) {
+          try { [history, latest] = await Promise.all([loadAnalysisHistory(), loadCurrentRoutine()]); } catch {}
         }
-        const [history, currentRoutine] = await Promise.all([loadAnalysisHistory(), loadCurrentRoutine()]);
         if (!active) return;
-        const latest = currentRoutine ?? history[0];
+        latest = latest ?? history[0] ?? null;
         let custom: CustomRoutine | null = null;
         try { custom = await loadCustomRoutine(); }
         catch { if (active) setCustomNotice('Routine editing is awaiting the server update or is temporarily unavailable. Your saved AI guidance is shown below.'); }
         if (!active) return;
         setCustomRoutine(custom);
         const currentRoutineId = custom ? 'custom-' + (custom.sourceResultId ?? 'manual') : latest?.resultId;
-        const scopedProgress = await loadRoutineProgress(accountId, currentRoutineId);
+        const scopedProgress = await loadRoutineProgress(accountId ?? undefined, currentRoutineId);
         if (!active) return;
         setRoutineId(currentRoutineId);
         setChecked(scopedProgress.checkedSteps);

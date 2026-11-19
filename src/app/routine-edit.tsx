@@ -17,8 +17,10 @@ export default function RoutineEditScreen() {
   const [status, setStatus] = useState('Loading your routine...');
   useFocusEffect(useCallback(() => { let active = true; setReady(false); setDirty(false); setRoutine({ version: 1, steps: [] }); setOriginal(null); void (async () => {
     try {
-      const [saved, history] = await Promise.all([loadCustomRoutine(), loadAnalysisHistory()]);
+      const [savedResult, historyResult] = await Promise.allSettled([loadCustomRoutine(), loadAnalysisHistory()]);
       if (!active) return;
+      const saved = savedResult.status === 'fulfilled' ? savedResult.value : null;
+      const history = historyResult.status === 'fulfilled' ? historyResult.value : [];
       const ai = history.find(item => item.resultId === saved?.sourceResultId) ?? (saved?.sourceResultId ? null : history[0]) ?? null;
       setOriginal(ai); setRoutine(saved ?? (ai ? routineFromAnalysis(ai) : { version: 1, steps: [] })); setReady(true); setStatus('Your edits do not change the original AI report.');
     } catch (e) { if (active) setStatus(e instanceof Error ? e.message : 'Routine unavailable.'); }
