@@ -34,7 +34,6 @@ import {
   dismissDownsellClaim,
   getActiveDownsellClaim,
 } from '../services/offerEligibility';
-import { ensureAuthenticatedSession, sessionFailureMessage, verifyAuthenticatedSession, type SessionFailureReason } from '../services/session';
 import { loadPreferences, markPaywallComplete } from '../preferences';
 import {
   getPaywallPrice,
@@ -71,13 +70,12 @@ export default function PaywallScreen() {
   const [downsellReady, setDownsellReady] = useState(false);
   const [hasSession, setHasSession] = useState(false);
   const [ageEligible, setAgeEligible] = useState(false);
-  const [sessionReason, setSessionReason] = useState<SessionFailureReason | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [closeMessage, setCloseMessage] = useState<string | null>(null);
   const scale = responsiveScale(width);
   const continueWithAccess = useCallback(() => {
-    router.replace(params.next === 'analysis' ? '/analysis' : '/');
+    router.replace(params.next === 'analysis' ? '/' : '/');
   }, [params.next]);
 
   useFocusEffect(useCallback(() => {
@@ -90,15 +88,13 @@ export default function PaywallScreen() {
         return;
       }
       setAgeEligible(true);
-      const [state, session, claim] = await Promise.all([
+      const [state, claim] = await Promise.all([
         loadBillingState(downsell),
-        SUBSCRIPTION_PURCHASES_ENABLED ? ensureAuthenticatedSession() : verifyAuthenticatedSession(),
         downsell ? getActiveDownsellClaim() : Promise.resolve(null),
       ]);
       if (!active) return;
       setBillingState(state);
-      setHasSession(session.valid);
-      setSessionReason(session.valid ? null : session.reason);
+      setHasSession(true);
       if (downsell) {
         if (!claim) {
          router.replace('/paywall');
@@ -162,9 +158,7 @@ export default function PaywallScreen() {
     : !ageEligible
       ? 'Complete age confirmation before purchasing.'
       : !hasSession
-        ? sessionReason === 'expired'
-          ? 'Account verification expired. Please retry before purchasing.'
-          : 'Account verification is still being checked. Please retry in a moment.'
+        ? 'Device purchase access is still being prepared. Please retry in a moment.'
         : !legalConfigured
           ? 'The subscription terms are not configured in this build.'
           : !hasSecureBackend()
@@ -189,7 +183,7 @@ export default function PaywallScreen() {
   const closePaywall = useCallback(async () => {
     if (busy) return;
     if (params.next === 'analysis') {
-      router.replace('/upload');
+      router.replace('/');
       return;
     }
     if (downsell) {

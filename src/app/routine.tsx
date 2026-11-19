@@ -76,32 +76,18 @@ export default function RoutineScreen() {
     setCustomNotice(null);
     void (async () => {
       try {
-        let accountId: string | null = null;
-        let accountMessage: string | null = null;
-        try {
-          accountId = await getRoutineProgressOwner();
-        } catch (cause) {
-          accountMessage = cause instanceof Error ? cause.message : 'Secure account history is unavailable.';
-        }
-        const savedProgress = await loadRoutineProgress(accountId ?? undefined);
+        const savedProgress = await loadRoutineProgress(undefined);
         if (!active) return;
-        setOwner(accountId);
+        setOwner(null);
         setChecked(savedProgress.checkedSteps);
         setCompletedDays(savedProgress.completedDays);
-        let history: AnalysisHistoryItem[] = [];
-        let latest: SkinAnalysisResult | AnalysisHistoryItem | null = null;
-        if (accountId) {
-          try { [history, latest] = await Promise.all([loadAnalysisHistory(), loadCurrentRoutine()]); } catch {}
-        }
-        if (!active) return;
-        latest = latest ?? history[0] ?? null;
         let custom: CustomRoutine | null = null;
         try { custom = await loadCustomRoutine(); }
-        catch { if (active) setCustomNotice('Routine editing is awaiting the server update or is temporarily unavailable. Your saved AI guidance is shown below.'); }
+        catch { if (active) setCustomNotice('Your saved routine could not be read on this device.'); }
         if (!active) return;
         setCustomRoutine(custom);
-        const currentRoutineId = custom ? 'custom-' + (custom.sourceResultId ?? 'manual') : latest?.resultId;
-        const scopedProgress = await loadRoutineProgress(accountId ?? undefined, currentRoutineId);
+        const currentRoutineId = custom ? 'custom-' + (custom.sourceResultId ?? 'manual') : undefined;
+        const scopedProgress = await loadRoutineProgress(undefined, currentRoutineId);
         if (!active) return;
         setRoutineId(currentRoutineId);
         setChecked(scopedProgress.checkedSteps);
@@ -109,34 +95,10 @@ export default function RoutineScreen() {
         if (custom) {
           setRoutine({ morningRoutine: custom.steps.filter(s => s.period === 'Morning').map(s => s.description || s.name), eveningRoutine: custom.steps.filter(s => s.period === 'Evening').map(s => s.description || s.name), precautions: [] });
           setSafetyNotice("Your routine is customizable. SkinSnap doesn't verify the safety of products you add.");
-        } else if (!latest) {
+        } else {
           setRoutine(null);
           setGeneralRoutine(false);
           setSafetyNotice(null);
-        } else {
-          const restored = restoreRoutineGuidance(latest);
-          const hasGuidance = restored.morningRoutine.length > 0 || restored.eveningRoutine.length > 0;
-          setRoutine(hasGuidance ? {
-            morningRoutine: restored.morningRoutine,
-            eveningRoutine: restored.eveningRoutine,
-            precautions: restored.precautions,
-          } : null);
-          setGeneralRoutine(false);
-          if (!hasGuidance) {
-            setSafetyNotice(null);
-            setSyncStatus('Your routine will appear when your scan has saved guidance.');
-            setLoaded(true);
-            return;
-          }
-          if (restored.usesGeneralGuidance) {
-            setSafetyNotice(restored.removedUnsupportedGuidance
-              ? 'Some saved guidance could not be shown. The rest of your saved guidance is still available.'
-              : 'Some saved guidance is missing. The available guidance is still shown.');
-          } else if (restored.removedUnsupportedGuidance) {
-            setSafetyNotice('Some saved guidance was hidden because it did not meet SkinSnap’s non-diagnostic safety standards.');
-          } else {
-            setSafetyNotice(null);
-          }
         }
         setSyncStatus(custom ? 'Your custom routine is saved to your secure profile. Checkmarks are saved on this device.' : 'Saved routine and progress are private to this account on this device.');
         setLoaded(true);

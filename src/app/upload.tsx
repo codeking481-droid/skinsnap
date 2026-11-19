@@ -28,7 +28,6 @@ import { isAdultEligibilityConfirmed, MINIMUM_USER_AGE } from '../privacy';
 import { loadPreferences } from '../preferences';
 import { developmentAnalysisEnabled } from '../releasePolicy';
 import { getVerifiedEntitlement } from '../services/billing';
-import { verifyAuthenticatedSession } from '../services/session';
 import { responsiveScale } from '../responsive';
 
 export default function UploadScreen() {
@@ -171,6 +170,16 @@ export default function UploadScreen() {
     return () => clearTimeout(timeout);
   }, [ageGateReady, appActive, cameraError, cameraPermission?.granted, cameraReady, photoUri, scanAccessChecked, screenFocused]);
 
+  useEffect(() => {
+    if (!isSwitchingCamera) return;
+    const timeout = setTimeout(() => {
+      setIsSwitchingCamera(false);
+      setCameraReady(false);
+      setCameraError('The selected camera did not start. Try switching again or choose a photo from your gallery.');
+    }, 5000);
+    return () => clearTimeout(timeout);
+  }, [isSwitchingCamera]);
+
   useFocusEffect(
     useCallback(() => {
       const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -208,12 +217,7 @@ export default function UploadScreen() {
       const proceed = async () => {
         setPhotoUploadConsent(true);
         if (liveTest) {
-          const session = await verifyAuthenticatedSession();
-          if (session.valid) {
-            router.replace({ pathname: '/analysis', params: { mode: 'development' } });
-          } else {
-            router.replace({ pathname: '/analysis', params: { mode: 'development' } });
-          }
+          router.replace({ pathname: '/analysis', params: { mode: 'development' } });
           return;
         }
         router.push({ pathname: '/paywall', params: { next: 'analysis' } });
@@ -285,7 +289,9 @@ export default function UploadScreen() {
     setCameraError(null);
     setIsSwitchingCamera(true);
     setFlash('off');
-    setFacing(current => current === 'front' ? 'back' : 'front');
+    const nextFacing = facing === 'front' ? 'back' : 'front';
+    setFacing(nextFacing);
+    setCameraAttempt(current => current + 1);
   };
 
   const chooseFromGallery = async () => {

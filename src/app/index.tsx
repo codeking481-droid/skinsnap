@@ -6,12 +6,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MainBottomNav } from '../components/MainBottomNav';
 import { loadRoutineProgress, type RoutineProgress } from '../routineStorage';
 import { getRoutineStreak } from '../progressPresentation';
-import { getRoutineProgressOwner } from '../services/userDataApi';
-import { loadAnalysisHistory, type AnalysisHistoryItem } from '../services/authApi';
 import { loadCustomRoutine, loadDiary } from '../services/retentionApi';
 import { scheduledSteps, type CustomRoutine, type DiaryEntry } from '../retention';
 import { restoreRoutineGuidance, routineStepIds } from '../routinePresentation';
 import { responsiveScale } from '../responsive';
+import type { AnalysisHistoryItem } from '../services/authApi';
 import { getScanRoute } from '../navigation';
 
 type HomeData = {
@@ -89,20 +88,11 @@ export default function HomeScreen() {
     let active = true;
     setData(createEmptyHomeData(refreshKey ? 'Refreshing saved history…' : null));
     void (async () => {
-      let owner: string | null = null;
-      try {
-        owner = await getRoutineProgressOwner();
-      } catch {}
-
       let custom: CustomRoutine | null = null;
-      let latest: AnalysisHistoryItem | null = null;
       let diary: DiaryEntry[] = [];
       const localResults = await Promise.allSettled([loadCustomRoutine(), loadDiary()]);
       if (localResults[0].status === 'fulfilled') custom = localResults[0].value;
       if (localResults[1].status === 'fulfilled') diary = localResults[1].value.entries;
-      if (owner) {
-        try { latest = (await loadAnalysisHistory())[0] ?? null; } catch {}
-      }
 
       const weekday = (new Date().getDay() + 6) % 7;
       const customToday = custom ? scheduledSteps(custom, weekday) : [];
@@ -121,19 +111,11 @@ export default function HomeScreen() {
         eveningGuidance = evening.map(step => step.name);
         routineId = `custom-${custom.sourceResultId ?? 'manual'}`;
         routineLabel = 'YOUR CUSTOM ROUTINE';
-      } else if (latest) {
-        const restored = restoreRoutineGuidance(latest);
-        morningGuidance = restored.morningRoutine;
-        eveningGuidance = restored.eveningRoutine;
-        morningIds = routineStepIds(morningGuidance, []).filter(id => id.startsWith('Morning-'));
-        eveningIds = routineStepIds([], eveningGuidance).filter(id => id.startsWith('Evening-'));
-        routineId = latest.resultId;
-        routineLabel = restored.usesGeneralGuidance ? 'SAVED GUIDANCE · SOME GENERAL STEPS' : 'YOUR SAVED GUIDANCE';
       } else {
         morningIds = [];
         eveningIds = [];
       }
-      const progress = await loadRoutineProgress(owner ?? undefined, routineId);
+      const progress = await loadRoutineProgress(undefined, routineId);
       if (!active) return;
       const allIds = [...morningIds, ...eveningIds];
       setData({
@@ -144,7 +126,7 @@ export default function HomeScreen() {
         eveningCount: eveningGuidance.length,
         streak: getRoutineStreak(progress.completedDays),
         diary: diary.slice().sort((a, b) => b.date.localeCompare(a.date)).slice(0, 8),
-        latest,
+        latest: null,
         routineLabel,
         notice: null,
       });
@@ -221,7 +203,7 @@ export default function HomeScreen() {
             </Pressable>
             </View>
           </>}
-          <SectionHeading title="Skin Diary" trailing={data ? `${data.diary.length} ${data.diary.length === 1 ? 'check-in' : 'check-ins'}` : undefined} onPress={() => router.push('/skin-diary')} />
+          {data.totalCount > 0 && <><SectionHeading title="Skin Diary" trailing={data ? `${data.diary.length} ${data.diary.length === 1 ? 'check-in' : 'check-ins'}` : undefined} onPress={() => router.push('/skin-diary')} />
           {data?.diary.length ? (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[styles.diaryStrip, { gap: 10 * scale }]}>
               {data.diary.map(entry => (
@@ -242,6 +224,7 @@ export default function HomeScreen() {
               <Text style={styles.chevron}>›</Text>
             </Pressable>
           )}
+          </>}
           {data?.latest && (
             <Pressable accessibilityRole="button" onPress={() => router.push('/progress')} style={[styles.latestCard, { borderRadius: 16 * scale, padding: 13 * scale, marginTop: 12 * scale }]}>
               <Text style={[styles.latestEyebrow, { fontSize: 9 * scale }]}>LATEST SAVED OBSERVATIONS</Text>

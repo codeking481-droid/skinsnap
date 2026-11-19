@@ -1,0 +1,9 @@
+{
+  "name": "skinsnap-worker",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@upstash/ratelimit": "^2.2.0",
+    "@upstash/redis": "^1.41.0"
+  }
+}

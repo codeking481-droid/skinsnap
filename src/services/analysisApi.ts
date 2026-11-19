@@ -522,19 +522,21 @@ async function performSkinAnalysis(
     } else {
       const form = new FormData();
       form.append('photo', photo.blob, 'skin-photo.jpg');
-      response = await fetch(endpoint, {
-      method: 'POST',
-      headers: {
+      const requestHeaders = {
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
         [ADULT_AGE_ASSERTION_HEADER]: '18+',
         'X-SkinSnap-Development-Test': mode === 'development' ? 'true' : 'false',
         'Idempotency-Key': idempotencyKey,
         'X-SkinSnap-Preferences': JSON.stringify(validatedPreferences).replace(/[\u007f-\uffff]/g, char => '\\u' + char.charCodeAt(0).toString(16).padStart(4, '0')),
         'X-SkinSnap-Capture-View': validatedPhotoView,
-      },
-      body: form,
-      signal: controller.signal,
-    });
+      };
+      try {
+        response = await fetch(endpoint, { method: 'POST', headers: requestHeaders, body: form, signal: controller.signal });
+      } catch (firstError) {
+        await new Promise(resolve => setTimeout(resolve, 350));
+        if (controller.signal.aborted) throw firstError;
+        response = await fetch(endpoint, { method: 'POST', headers: requestHeaders, body: form, signal: controller.signal });
+      }
     }
   } catch (error) {
     if (error instanceof AnalysisRequestError) throw error;
@@ -553,7 +555,7 @@ async function performSkinAnalysis(
       'network-error',
       requestTimedOut
         ? `This analysis is taking longer than expected (reference ${requestId}). It may still finish on the secure service. Check your history before starting another scan; retrying this request uses the same safe request reference.`
-        : `SkinSnap could not reach the secure analysis service (${failure.failureCause}; reference ${requestId}). Check your connection and retry.`,
+        : `The secure upload could not be reached (${failure.failureCause}; reference ${requestId}). Your photo stayed on this device. Check the connection and retry the same photo.`,
       'upload',
     );
   } finally {

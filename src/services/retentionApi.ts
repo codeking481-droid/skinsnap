@@ -6,6 +6,7 @@ import { readBrowserValue, removeBrowserValue, writeBrowserValue } from '../plat
 
 const LOCAL_DIARY_KEY = 'skinsnap_diary_entries';
 const LOCAL_CUSTOM_ROUTINE_KEY = 'skinsnap_custom_routine';
+const LOCAL_ROUTINE_HISTORY_KEY = 'skinsnap_routine_history';
 
 function localCustomRoutineFile(): File {
   return new File(Paths.document, LOCAL_CUSTOM_ROUTINE_KEY + '.json');
@@ -104,67 +105,52 @@ export async function loadSkinPreferences(): Promise<SavedSkinPreferences | null
 export async function saveSkinPreferences(value: SavedSkinPreferences): Promise<void> { await request('preferences', 'PUT', parseSavedPreferences(value)); }
 export async function resetSkinPreferences(): Promise<void> { await request('preferences', 'DELETE'); }
 export async function loadCustomRoutine(): Promise<CustomRoutine | null> {
-  const local = await readLocalCustomRoutine();
-  if (local) return local;
-  try {
-    const v = data(await request('routine/custom'));
-    if (v == null || (typeof v === 'object' && !Array.isArray(v) && !('version' in v))) return null;
-    const routine = parseCustomRoutine(v);
-    await writeLocalCustomRoutine(routine);
-    return routine;
-  } catch {
-    return null;
-  }
+  return readLocalCustomRoutine();
 }
 export async function saveCustomRoutine(value: CustomRoutine): Promise<void> {
   const routine = parseCustomRoutine(value);
+  const previous = await readLocalCustomRoutine();
+  if (previous && JSON.stringify(previous) !== JSON.stringify(routine)) {
+    const historyFile = new File(Paths.document, LOCAL_ROUTINE_HISTORY_KEY + '.json');
+    const rawHistory = Platform.OS === 'web'
+      ? readBrowserValue(LOCAL_ROUTINE_HISTORY_KEY)
+      : historyFile.exists ? await historyFile.text() : null;
+    let history: CustomRoutine[] = [];
+    if (rawHistory) {
+      try {
+        const parsed: unknown = JSON.parse(rawHistory);
+        if (Array.isArray(parsed)) {
+          history = parsed.filter((item): item is CustomRoutine => {
+            try { parseCustomRoutine(item); return true; } catch { return false; }
+          }).slice(0, 19);
+        }
+      } catch {}
+    }
+    history.unshift(previous);
+    const historyRaw = JSON.stringify(history);
+    if (Platform.OS === 'web') writeBrowserValue(LOCAL_ROUTINE_HISTORY_KEY, historyRaw);
+    else {
+      if (!historyFile.exists) historyFile.create({ intermediates: true });
+      await historyFile.write(historyRaw, { encoding: 'utf8' });
+    }
+  }
   await writeLocalCustomRoutine(routine);
-  try { await request('routine/custom', 'PUT', routine); } catch { /* local routine remains available offline */ }
 }
 export async function deleteCustomRoutine(): Promise<void> {
   await deleteLocalCustomRoutine();
-  try { await request('routine/custom', 'DELETE'); } catch { /* local removal is complete */ }
 }
 export async function loadDiary(): Promise<{ entries: DiaryEntry[]; recovered: number; skipped: number }> {
-  try {
-    const v = await request('diary');
-    if (!v || typeof v !== 'object' || !Array.isArray((v as Record<string, unknown>).items)) throw new Error('Diary response is invalid.');
-    const entries: DiaryEntry[] = [];
-    let recovered = 0;
-    let skipped = 0;
-    for (const item of (v as { items: unknown[] }).items) {
-      try {
-        const restored = restoreDiaryEntry(item);
-        entries.push(restored.entry);
-        if (restored.recovered) recovered += 1;
-      } catch {
-        skipped += 1;
-      }
-    }
-    await writeLocalDiary(entries);
-    return { entries, recovered, skipped };
-  } catch {
-    return { entries: await readLocalDiary(), recovered: 0, skipped: 0 };
-  }
+  return { entries: await readLocalDiary(), recovered: 0, skipped: 0 };
 }
 export async function saveDiary(value: DiaryEntry): Promise<void> {
   const entry = parseDiaryEntry(value);
   const entries = (await readLocalDiary()).filter(item => item.date !== entry.date);
   await writeLocalDiary([...entries, entry]);
-  try { await request('diary', 'PUT', entry); } catch { /* local diary remains available offline */ }
 }
 export async function deleteDiary(date: string): Promise<void> {
   await writeLocalDiary((await readLocalDiary()).filter(item => item.date !== date));
-  try { await request(`diary/${encodeURIComponent(date)}`, 'DELETE'); } catch { /* local deletion is complete */ }
 }
 export async function loadDiaryEntry(date: string): Promise<DiaryEntry | null> {
-  try {
-    const v = await request(`diary?date=${encodeURIComponent(date)}`);
-    if (!v || typeof v !== 'object' || !Array.isArray((v as Record<string, unknown>).items)) throw new Error('Diary response is invalid.');
-    const items = (v as { items: unknown[] }).items;
-    return items.length ? restoreDiaryEntry(items[0]).entry : null;
-  } catch {
-    const entries = await readLocalDiary();
-    return entries.find(entry => entry.date === date) ?? null;
-  }
+  const entries = await readLocalDiary();
+  return entries.find(entry => entry.date === date) ?? null;
 }
