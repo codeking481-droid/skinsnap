@@ -7,6 +7,7 @@ import {
   Linking,
   Modal,
   Pressable,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -63,7 +64,6 @@ export default function UploadScreen() {
   const [footerHeight, setFooterHeight] = useState(210 * scale);
   const cameraRef = useRef<CameraView>(null);
   const captureInProgress = useRef(false);
-  const hasFocusedBefore = useRef(false);
   const cameraAreaHeight = Math.max(0, height - headerHeight - footerHeight);
   const guideOffset = Math.min(62 * scale, Math.max(18 * scale, cameraAreaHeight * 0.12));
   const guideSize = getCaptureGuideWidth(width, cameraAreaHeight, guideOffset) * 1.06;
@@ -72,14 +72,8 @@ export default function UploadScreen() {
 
   useFocusEffect(useCallback(() => {
     setScreenFocused(true);
-    setCameraReady(false);
-    setIsSwitchingCamera(false);
-    if (hasFocusedBefore.current) setCameraAttempt(current => current + 1);
-    hasFocusedBefore.current = true;
     return () => {
       setScreenFocused(false);
-      setCameraReady(false);
-      setIsSwitchingCamera(false);
     };
   }, []));
 
@@ -144,19 +138,12 @@ export default function UploadScreen() {
   }, [photoUri]);
 
   useEffect(() => {
-    let wasActive = AppState.currentState === 'active';
     const subscription = AppState.addEventListener('change', (state) => {
       const active = state === 'active';
       setAppActive(active);
-      if (!active) {
-        setCameraReady(false);
-        setIsSwitchingCamera(false);
-      }
       if (state === 'active') {
-        if (!wasActive) setCameraAttempt(current => current + 1);
         void Camera.getCameraPermissionsAsync().then(setRefreshedPermission).catch(() => undefined);
       }
-      wasActive = active;
     });
     return () => subscription.remove();
   }, []);
@@ -176,7 +163,7 @@ export default function UploadScreen() {
       setIsSwitchingCamera(false);
       setCameraReady(false);
       setCameraError('The selected camera did not start. Try switching again or choose a photo from your gallery.');
-    }, 5000);
+    }, 10_000);
     return () => clearTimeout(timeout);
   }, [isSwitchingCamera]);
 
@@ -233,7 +220,7 @@ export default function UploadScreen() {
   };
 
   const takePhoto = async () => {
-    if (!ageGateReady || !scanAccessChecked || captureInProgress.current || isCapturing || !cameraReady || !cameraRef.current) return;
+    if (!ageGateReady || !scanAccessChecked || captureInProgress.current || isCapturing || isSwitchingCamera || !cameraReady || !cameraRef.current) return;
     captureInProgress.current = true;
     setIsCapturing(true);
     try {
@@ -284,14 +271,12 @@ export default function UploadScreen() {
   };
 
   const flipCamera = () => {
-    if (captureInProgress.current || isCapturing || isSwitchingCamera) return;
-    setCameraReady(false);
+    if (captureInProgress.current || isCapturing || isSwitchingCamera || !cameraReady) return;
     setCameraError(null);
     setIsSwitchingCamera(true);
     setFlash('off');
     const nextFacing = facing === 'front' ? 'back' : 'front';
     setFacing(nextFacing);
-    setCameraAttempt(current => current + 1);
   };
 
   const chooseFromGallery = async () => {
@@ -469,7 +454,7 @@ export default function UploadScreen() {
     <View style={styles.screen}>
       <CameraView
         ref={cameraRef}
-        key={`${facing}-${cameraAttempt}`}
+        key={cameraAttempt}
         style={StyleSheet.absoluteFill}
         active={screenFocused && appActive && Boolean(cameraPermission?.granted) && !photoUri && !cameraError}
         facing={facing}
@@ -483,6 +468,12 @@ export default function UploadScreen() {
           setCameraReady(false);
           setIsSwitchingCamera(false);
           setCameraError(event.message || 'The camera could not start.');
+        }}
+        onAvailableLensesChanged={() => {
+          if (Platform.OS !== 'ios' || !isSwitchingCamera) return;
+          setCameraError(null);
+          setIsSwitchingCamera(false);
+          setCameraReady(true);
         }}
         mirror={facing === 'front'}
       />
@@ -553,13 +544,13 @@ export default function UploadScreen() {
           <Text style={[styles.readinessHint, { fontSize: 10 * scale }]}>No glasses</Text>
           <Text style={[styles.readinessHint, { fontSize: 10 * scale }]}>Hair back</Text>
         </View>
-        <Pressable accessibilityRole="button" accessibilityLabel={isCapturing ? 'Capturing photo' : cameraReady ? 'Capture photo' : 'Camera starting'} accessibilityState={{ disabled: isCapturing || !cameraReady }} onPress={takePhoto} disabled={isCapturing || !cameraReady} style={({ pressed }) => [styles.captureButton, { minHeight: 68 * scale, borderRadius: 36 * scale, marginTop: 8 * scale, opacity: isCapturing || !cameraReady ? 0.65 : pressed ? 0.84 : 1 }]}>
+        <Pressable accessibilityRole="button" accessibilityLabel={isCapturing ? 'Capturing photo' : isSwitchingCamera ? 'Switching camera' : cameraReady ? 'Capture photo' : 'Camera starting'} accessibilityState={{ disabled: isCapturing || isSwitchingCamera || !cameraReady }} onPress={takePhoto} disabled={isCapturing || isSwitchingCamera || !cameraReady} style={({ pressed }) => [styles.captureButton, { minHeight: 68 * scale, borderRadius: 36 * scale, marginTop: 8 * scale, opacity: isCapturing || isSwitchingCamera || !cameraReady ? 0.65 : pressed ? 0.84 : 1 }]}>
             <Svg width={22 * scale} height={22 * scale} viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><Path d="M4 8h3l2-3h6l2 3h3a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2Z" /><Circle cx="12" cy="13" r="4" /></Svg>
             <Text style={[styles.captureLabel, { fontSize: 18 * scale }]}>{isCapturing ? 'Capturing…' : cameraError ? 'Camera unavailable' : isSwitchingCamera ? 'Switching camera…' : cameraReady ? 'Capture' : 'Starting camera…'}</Text>
         </Pressable>
         <View style={[styles.captureFooter, { marginTop: 3 * scale }]}>
             <Pressable accessibilityRole="button" onPress={chooseFromGallery} style={({ pressed }) => [styles.galleryLink, pressed && { opacity: 0.7 }]}><Text style={styles.galleryLinkText}>Choose from gallery</Text></Pressable>
-            <Pressable accessibilityRole="button" accessibilityLabel={isSwitchingCamera ? 'Switching camera' : facing === 'front' ? 'Switch to rear camera' : 'Switch to front camera'} accessibilityState={{ disabled: isCapturing || isSwitchingCamera }} disabled={isCapturing || isSwitchingCamera} onPress={flipCamera} style={styles.cameraUtility}><Text style={styles.utilityText}>{isSwitchingCamera ? 'Switching…' : 'Flip camera'}</Text></Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel={isSwitchingCamera ? 'Switching camera' : facing === 'front' ? 'Switch to rear camera' : 'Switch to front camera'} accessibilityState={{ disabled: isCapturing || isSwitchingCamera || !cameraReady }} disabled={isCapturing || isSwitchingCamera || !cameraReady} onPress={flipCamera} style={styles.cameraUtility}><Text style={styles.utilityText}>{isSwitchingCamera ? 'Switching…' : 'Flip camera'}</Text></Pressable>
             {facing === 'back' && <Pressable accessibilityRole="button" onPress={() => setFlash(current => current === 'off' ? 'on' : 'off')} style={styles.cameraUtility}><Text style={styles.utilityText}>{flash === 'off' ? 'Flash off' : 'Flash on'}</Text></Pressable>}
             {cameraError && <Pressable accessibilityRole="button" onPress={() => {
               setCameraError(null);
