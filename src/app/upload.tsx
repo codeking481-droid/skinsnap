@@ -68,7 +68,7 @@ export default function UploadScreen() {
   const guideOffset = Math.min(62 * scale, Math.max(18 * scale, cameraAreaHeight * 0.12));
   const guideSize = getCaptureGuideWidth(width, cameraAreaHeight, guideOffset) * 1.06;
   const previewWidth = Math.min(width - insets.left - insets.right - 40, 420);
-  const previewHeight = Math.min(previewWidth / previewAspectRatio, Math.max(150, height * 0.38), 380);
+  const previewHeight = Math.min(previewWidth / previewAspectRatio, Math.max(240, height * 0.46), 440);
 
   useFocusEffect(useCallback(() => {
     setScreenFocused(true);
@@ -437,7 +437,7 @@ export default function UploadScreen() {
           <View style={styles.previewActions}>
             <Pressable accessibilityRole="button" onPress={useSelectedPhoto} disabled={quality?.uri !== photoUri || !quality.check.usable || !framingConfirmed} accessibilityState={{ disabled: quality?.uri !== photoUri || !quality.check.usable || !framingConfirmed }} style={[styles.primaryButton, (quality?.uri !== photoUri || !quality.check.usable || !framingConfirmed) && { opacity: 0.45 }]}>
               <LinearGradient colors={['#E8C9A0', '#D4B896']} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={StyleSheet.absoluteFill} />
-              <Text style={styles.primaryButtonText}>Continue to scan</Text>
+              <Text style={styles.primaryButtonText}>Continue to Scan</Text>
             </Pressable>
             <Pressable accessibilityRole="button" onPress={retakePhoto} style={styles.secondaryButton}>
               <Text style={styles.secondaryButtonText}>Retake</Text>
@@ -651,6 +651,6 @@ const styles = StyleSheet.create({
   previewActions: { width: '100%', alignItems: 'stretch', gap: 10 },
   primaryButton: { position: 'relative', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', minHeight: 56, borderRadius: 28, paddingHorizontal: 16, paddingVertical: 14 },
   primaryButtonText: { color: '#181613', fontFamily: 'InterExtraBold', zIndex: 1, fontSize: 16, lineHeight: 23, textAlign: 'center' },
-  secondaryButton: { backgroundColor: '#1A1A1C', borderColor: '#3A3735', borderWidth: 1, alignItems: 'center', justifyContent: 'center', minHeight: 48, borderRadius: 24, paddingHorizontal: 16, paddingVertical: 12 },
+  secondaryButton: { backgroundColor: '#1A1A1C', borderColor: '#3A3735', borderWidth: 1, alignItems: 'center', justifyContent: 'center', minHeight: 52, borderRadius: 28, paddingHorizontal: 16, paddingVertical: 14 },
   secondaryButtonText: { color: '#E8C9A0', fontFamily: 'InterSemibold', fontSize: 15, lineHeight: 22, textAlign: 'center' },
 });

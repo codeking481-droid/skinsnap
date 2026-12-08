@@ -11,6 +11,7 @@ import { scheduledSteps, type CustomRoutine, type DiaryEntry } from '../retentio
 import { restoreRoutineGuidance, routineStepIds } from '../routinePresentation';
 import { responsiveScale } from '../responsive';
 import type { AnalysisHistoryItem } from '../services/authApi';
+import { loadAnalysisHistory } from '../services/authApi';
 import { getScanRoute } from '../navigation';
 
 type HomeData = {
@@ -90,9 +91,11 @@ export default function HomeScreen() {
     void (async () => {
       let custom: CustomRoutine | null = null;
       let diary: DiaryEntry[] = [];
-      const localResults = await Promise.allSettled([loadCustomRoutine(), loadDiary()]);
+      let latest: AnalysisHistoryItem | null = null;
+      const localResults = await Promise.allSettled([loadCustomRoutine(), loadDiary(), loadAnalysisHistory()]);
       if (localResults[0].status === 'fulfilled') custom = localResults[0].value;
       if (localResults[1].status === 'fulfilled') diary = localResults[1].value.entries;
+      if (localResults[2].status === 'fulfilled') latest = localResults[2].value[0] ?? null;
 
       const weekday = (new Date().getDay() + 6) % 7;
       const customToday = custom ? scheduledSteps(custom, weekday) : [];
@@ -126,7 +129,7 @@ export default function HomeScreen() {
         eveningCount: eveningGuidance.length,
         streak: getRoutineStreak(progress.completedDays),
         diary: diary.slice().sort((a, b) => b.date.localeCompare(a.date)).slice(0, 8),
-        latest: null,
+        latest,
         routineLabel,
         notice: null,
       });
@@ -168,6 +171,23 @@ export default function HomeScreen() {
             <Text style={[styles.summaryLine, { fontSize: 15 * scale }]}>Your routine will appear after your first scan</Text>
             <Text style={[styles.updatedText, { fontSize: 12 * scale }]}>Your guidance will be made for you.</Text>
           </View>}
+
+          <View style={[styles.homeActions, { gap: 10 * scale, marginTop: 14 * scale }]}>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => router.push(getScanRoute())}
+              style={({ pressed }) => [styles.scanCta, { minHeight: 56 * scale, borderRadius: 28 * scale, opacity: pressed ? 0.86 : 1 }]}
+            >
+              <Text style={[styles.scanCtaText, { fontSize: 16 * scale }]}>{data.latest || data.totalCount > 0 ? 'Scan Again' : 'Start First Scan'}</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => router.push('/routine')}
+              style={({ pressed }) => [styles.routineCta, { minHeight: 52 * scale, borderRadius: 26 * scale, opacity: pressed ? 0.86 : 1 }]}
+            >
+              <Text style={[styles.routineCtaText, { fontSize: 15 * scale }]}>Routine</Text>
+            </Pressable>
+          </View>
 
           {data?.totalCount ? <View style={[styles.stats, { gap: 10 * scale, marginTop: 14 * scale }]}>
             <View accessibilityLabel={`Routine streak: ${data ? `${data.streak} ${data.streak === 1 ? 'day' : 'days'}` : 'loading'}`} style={[styles.statCard, { borderRadius: 18 * scale, minHeight: 92 * scale, padding: 13 * scale }]}>
@@ -252,8 +272,11 @@ const styles = StyleSheet.create({
   ringValue: { color: '#FFFFFF', fontFamily: 'InterRegular', letterSpacing: -1.4 },
   ringLabel: { color: '#E8C9A0', fontFamily: 'InterMedium', marginTop: -2 },
   summaryLine: { color: '#E8C9A0', fontFamily: 'InterSemibold', textAlign: 'center', marginTop: 10 },
-  scanCta: { backgroundColor: '#E8C9A0' },
-  scanCtaText: { color: '#181613', fontFamily: 'InterSemibold' },
+  scanCta: { backgroundColor: '#E8C9A0', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 18 },
+  scanCtaText: { color: '#181613', fontFamily: 'InterExtraBold' },
+  homeActions: { width: '100%' },
+  routineCta: { backgroundColor: '#1A1A1C', borderWidth: 1, borderColor: '#3D3731', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 18 },
+  routineCtaText: { color: '#E8C9A0', fontFamily: 'InterSemibold' },
   updatedLine: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 8 },
   clockGlyph: { color: '#E8C9A0', fontSize: 17, lineHeight: 19 },
   updatedText: { color: '#9A9698', fontFamily: 'InterRegular' },

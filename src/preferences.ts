@@ -5,7 +5,7 @@ import { isAdultEligibilityConfirmed } from './privacy';
 import { readBrowserValue, writeBrowserValue } from './platformStorage';
 
 const KEY = 'skinsnap-preferences-v1';
-export type OnboardingStep = 1 | 2 | 3 | 4;
+export type OnboardingStep = 1 | 2 | 3 | 4 | 5;
 export type SkinType = 'oily' | 'dry' | 'combination' | 'sensitive' | 'normal' | 'unsure';
 export type Preferences = { onboardingComplete: boolean; onboardingStep: OnboardingStep; onboardingVersion: number; ageConfirmed: boolean; paywallComplete: boolean; skinType: SkinType | null };
 let cachedPreferences: Preferences | null = null;
@@ -88,7 +88,7 @@ export async function markOnboardingComplete(ageConfirmed: boolean): Promise<voi
     throw new Error('SkinSnap is available only to people aged 18 or older.');
   }
   const preferences = await loadPreferences();
-  await savePreferences({ ...preferences, onboardingComplete: true, onboardingStep: 4, onboardingVersion: CURRENT_ONBOARDING_VERSION, ageConfirmed: true, paywallComplete: false });
+  await savePreferences({ ...preferences, onboardingComplete: true, onboardingStep: 5, onboardingVersion: CURRENT_ONBOARDING_VERSION, ageConfirmed: true, paywallComplete: false });
 }
 
 export async function restartOnboarding(): Promise<void> {

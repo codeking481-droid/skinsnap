@@ -75,7 +75,7 @@ export default function PaywallScreen() {
   const [closeMessage, setCloseMessage] = useState<string | null>(null);
   const scale = responsiveScale(width);
   const continueWithAccess = useCallback(() => {
-    router.replace(params.next === 'analysis' ? '/' : '/');
+    router.replace(params.next === 'analysis' ? '/upload' : '/');
   }, [params.next]);
 
   useFocusEffect(useCallback(() => {

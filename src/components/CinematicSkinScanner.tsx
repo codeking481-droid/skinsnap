@@ -48,6 +48,7 @@ export function CinematicSkinScanner({ onBack }: { onBack: () => void }) {
   const [appActive, setAppActive] = useState(AppState.currentState === 'active');
   const [scanPosition] = useState(() => new Animated.Value(0.12));
   const [shimmer] = useState(() => new Animated.Value(0.55));
+  const [progressPercent, setProgressPercent] = useState(14);
   const paused = reducedMotion || !appActive;
   const scale = Math.max(0.84, Math.min(1, width / 393, height / 844));
   const contentWidth = Math.min(width, 520);
@@ -77,6 +78,14 @@ export function CinematicSkinScanner({ onBack }: { onBack: () => void }) {
     const subscription = AppState.addEventListener('change', state => setAppActive(state === 'active'));
     return () => subscription.remove();
   }, []);
+
+  useEffect(() => {
+    if (paused) return;
+    const timer = setInterval(() => {
+      setProgressPercent((current) => (current >= 92 ? 92 : current + 4));
+    }, 650);
+    return () => clearInterval(timer);
+  }, [paused]);
 
   useEffect(() => {
     let scanAnimation: Animated.CompositeAnimation | null = null;
@@ -171,14 +180,14 @@ export function CinematicSkinScanner({ onBack }: { onBack: () => void }) {
           </View>
 
           <View style={[styles.copyBlock, { marginTop: 3 * scale }]}>
-            <Text style={[styles.title, { fontSize: 26 * scale, lineHeight: 32 * scale }]}>Analyzing your glow</Text>
-            <Text style={[styles.subtitle, { fontSize: 13 * scale, marginTop: 7 * scale }]}>Waiting for your real photo analysis.</Text>
+            <Text style={[styles.title, { fontSize: 25 * scale, lineHeight: 31 * scale }]}>AI is understanding your skin...</Text>
+            <Text style={[styles.subtitle, { fontSize: 13 * scale, marginTop: 7 * scale }]}>Checking shine, texture, tone, and building your routine ({progressPercent}%).</Text>
           </View>
 
           <View style={[styles.progressSection, { marginTop: 17 * scale }]}>
             <ElapsedTime scale={scale} />
-            <View accessibilityLabel="Analysis is in progress" style={[styles.progressTrack, { height: 6 * scale, borderRadius: 4 * scale, marginTop: 11 * scale }]}>
-              <LinearGradient colors={['#9D73D8', '#E8C9A0']} style={[styles.progressFill, { width: '62%', borderRadius: 4 * scale }]} />
+            <View accessibilityLabel={`Analysis is ${progressPercent}% in progress`} style={[styles.progressTrack, { height: 7 * scale, borderRadius: 4 * scale, marginTop: 11 * scale }]}>
+              <LinearGradient colors={['#9D73D8', '#E8C9A0']} style={[styles.progressFill, { width: `${progressPercent}%`, borderRadius: 4 * scale }]} />
             </View>
             <Text style={[styles.waitNotice, { fontSize: 10 * scale, marginTop: 9 * scale }]}>
               The image model must return its observations before SkinSnap can build your result. Analysis may take up to about two minutes; no score or observation is invented while you wait.

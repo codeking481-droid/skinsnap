@@ -15,26 +15,32 @@ export default function ResultsScreen() {
   const params = useLocalSearchParams<{ mode?: string }>();
   const { analysisResult, analysisPreferences } = usePhoto();
   const scale = responsiveScale(width);
-  const [accessChecked, setAccessChecked] = useState(false);
+  const isDevMode = params.mode === 'development';
+  const [accessChecked, setAccessChecked] = useState(isDevMode);
+  const [routineUnlocked, setRoutineUnlocked] = useState(isDevMode);
 
   useEffect(() => {
+    if (isDevMode) return undefined;
     let active = true;
-    if (params.mode === 'development') {
-      setAccessChecked(true);
-      return () => { active = false; };
-    }
     void getVerifiedEntitlement().then(entitlement => {
       if (!active) return;
-      if (!entitlement.active) {
+      if (!entitlement.active && !analysisResult) {
         router.replace({ pathname: '/paywall', params: { next: 'analysis' } });
         return;
       }
+      setRoutineUnlocked(entitlement.active);
       setAccessChecked(true);
     }).catch(() => {
-      if (active) router.replace({ pathname: '/paywall', params: { next: 'analysis' } });
+      if (!active) return;
+      if (!analysisResult) {
+        router.replace({ pathname: '/paywall', params: { next: 'analysis' } });
+        return;
+      }
+      setRoutineUnlocked(false);
+      setAccessChecked(true);
     });
     return () => { active = false; };
-  }, []);
+  }, [analysisResult, isDevMode]);
 
   if (!accessChecked) return <View style={styles.screen} />;
 
@@ -59,7 +65,14 @@ export default function ResultsScreen() {
             <View style={{ width: 42 * scale }} />
           </View>
           {analysisResult
-            ? <AnalysisReport result={analysisResult} preferences={analysisPreferences} scale={scale} onRetake={() => router.replace('/upload')} />
+            ? <AnalysisReport
+              result={analysisResult}
+              preferences={analysisPreferences}
+              scale={scale}
+              onRetake={() => router.replace('/upload')}
+              routineUnlocked={routineUnlocked}
+              onUnlockRoutine={() => router.push({ pathname: '/paywall', params: { next: 'analysis' } })}
+            />
             : <View style={styles.empty}>
               <Text accessibilityRole="header" style={[styles.heading, { fontSize: 28 * scale, lineHeight: 35 * scale }]}>
                 No analysis{' \n'}<Text style={styles.accent}>results available</Text>
@@ -80,7 +93,7 @@ export default function ResultsScreen() {
               onPress={() => router.replace('/')}
               style={({ pressed }) => [styles.finish, { borderRadius: 27 * scale, minHeight: 52 * scale, marginTop: 18 * scale, opacity: pressed ? 0.86 : 1 }]}
             >
-              <Text style={[styles.finishText, { fontSize: 15 * scale }]}>Finish</Text>
+              <Text style={[styles.finishText, { fontSize: 15 * scale }]}>Back to Home</Text>
             </Pressable>
           )}
         </View>

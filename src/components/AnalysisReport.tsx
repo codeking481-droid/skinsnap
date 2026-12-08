@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Alert, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import type { AnalysisPreferences } from '../analysisQuality';
 import type { SkinAnalysisResult } from '../services/analysisApi';
@@ -19,21 +20,50 @@ const INSIGHT_SECTIONS = [
   { category: 'visible-marks' },
 ] as const;
 
+const CONCERN_CHIP_LABELS: Record<string, string> = {
+  'visible-shine': 'Visible Shine',
+  'apparent-dryness': 'Dryness',
+  'uneven-looking-tone': 'Uneven Tone',
+  'visible-blemishes': 'Blemish Marks',
+  'general-texture': 'Texture',
+  'natural-pores': 'Visible Pores',
+  'color-variation': 'Redness / Tone',
+  'overall-finish': 'Overall Finish',
+};
+
+function formatSkinTypeLabel(skinType: AnalysisPreferences['skinType'], result: SkinAnalysisResult): string {
+  if (skinType === 'oily') return 'Oily Skin';
+  if (skinType === 'dry') return 'Dry Skin';
+  if (skinType === 'combination') return 'Combination Skin';
+  if (skinType === 'balanced') return 'Balanced Skin';
+  const categories = new Set(result.observations.map(item => item.category));
+  if (categories.has('visible-shine') && categories.has('apparent-dryness')) return 'Combination';
+  if (categories.has('visible-shine')) return 'Shine-Prone';
+  if (categories.has('apparent-dryness')) return 'Dry-Looking';
+  return result.imageQuality === 'clear' ? 'Balanced Finish' : 'General Review';
+}
+
 export function AnalysisReport({
   result,
   preferences,
   scale,
   onRetake,
+  routineUnlocked = true,
+  onUnlockRoutine,
 }: {
   result: SkinAnalysisResult;
   preferences: AnalysisPreferences;
   scale: number;
   onRetake?: () => void;
+  routineUnlocked?: boolean;
+  onUnlockRoutine?: () => void;
 }) {
   const [customRoutine, setCustomRoutine] = useState<CustomRoutine | null>(null);
   const [checkedSteps, setCheckedSteps] = useState<string[]>([]);
   const [routineReady, setRoutineReady] = useState(false);
   const [routineLoadFailed, setRoutineLoadFailed] = useState(false);
+  const [savingRoutine, setSavingRoutine] = useState(false);
+  const [routineSaved, setRoutineSaved] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -69,6 +99,27 @@ export function AnalysisReport({
   const serverPreview = useMemo(() => buildRoutinePreview(result, null, checkedSteps, new Date().getDay()),
     [checkedSteps, result]);
   const routine = preview ?? serverPreview;
+  const skinTypeLabel = useMemo(() => formatSkinTypeLabel(preferences.skinType, result), [preferences.skinType, result]);
+  const concernChips = useMemo(() => {
+    const labels = result.observations
+      .map(item => CONCERN_CHIP_LABELS[item.category])
+      .filter((label): label is string => Boolean(label));
+    return [...new Set(labels)].slice(0, 6);
+  }, [result.observations]);
+  const saveRoutineNow = async () => {
+    if (savingRoutine) return;
+    setSavingRoutine(true);
+    try {
+      await saveCustomRoutine(routineFromAnalysis(result));
+      const saved = await loadCustomRoutine();
+      setCustomRoutine(saved);
+      setRoutineSaved(true);
+    } catch {
+      Alert.alert('Could not save routine', 'Please try saving your routine again.');
+    } finally {
+      setSavingRoutine(false);
+    }
+  };
   const allInsightsMissing = INSIGHT_SECTIONS.every(section =>
     !result.cosmeticInsights?.some(item => item.category === section.category));
   const analyzedAt = new Intl.DateTimeFormat(undefined, {
@@ -87,6 +138,20 @@ export function AnalysisReport({
 
   return <View style={styles.report}>
     <Text accessibilityRole="header" style={[styles.completed, { fontSize: 10 * scale }]}>ANALYZED {analyzedAt.toUpperCase()} · COSMETIC OBSERVATIONS</Text>
+    <View style={[styles.skinTypeCard, { borderRadius: 20 * scale, padding: 16 * scale, marginTop: 12 * scale }]}>
+      <Text style={[styles.skinTypeEyebrow, { fontSize: 10 * scale }]}>YOUR SKIN SNAPSHOT</Text>
+      <Text style={[styles.skinTypeBig, { fontSize: 28 * scale, lineHeight: 34 * scale, marginTop: 4 * scale }]}>{skinTypeLabel}</Text>
+      <Text style={[styles.summaryText, { fontSize: 12.5 * scale, lineHeight: 18 * scale, marginTop: 6 * scale }]}>{result.summary}</Text>
+      {concernChips.length > 0 && (
+        <View style={[styles.chipsWrap, { gap: 8 * scale, marginTop: 12 * scale }]}>
+          {concernChips.map((chip) => (
+            <View key={chip} style={[styles.concernChip, { borderRadius: 16 * scale, paddingHorizontal: 11 * scale, paddingVertical: 6 * scale }]}>
+              <Text style={[styles.concernChipText, { fontSize: 11.5 * scale }]}>{chip}</Text>
+            </View>
+          ))}
+        </View>
+      )}
+    </View>
     {allInsightsMissing && (
       <View style={[styles.retakeCard, { borderRadius: 16 * scale, padding: 14 * scale, marginTop: 12 * scale }]}>
         <Text style={[styles.retakeTitle, { fontSize: 14 * scale }]}>A retake can give clearer tips</Text>
@@ -116,34 +181,83 @@ export function AnalysisReport({
     )}
 
     <View style={[styles.routineHeading, { marginTop: 22 * scale }]}>
-      <Text accessibilityRole="header" style={[styles.sectionTitle, { fontSize: 18 * scale }]}>Routine today</Text>
-      <Pressable accessibilityRole="button" onPress={() => router.push(ANALYSIS_ROUTINE_ROUTE)} style={styles.routineLink}>
-        <Text style={[styles.routineLinkText, { fontSize: 11 * scale }]}>View routine ›</Text>
-      </Pressable>
+      <Text accessibilityRole="header" style={[styles.sectionTitle, { fontSize: 18 * scale }]}>Your Routine</Text>
+      {routineUnlocked && (
+        <Pressable accessibilityRole="button" onPress={() => router.push(ANALYSIS_ROUTINE_ROUTE)} style={styles.routineLink}>
+          <Text style={[styles.routineLinkText, { fontSize: 12 * scale }]}>Open tracker ›</Text>
+        </Pressable>
+      )}
     </View>
-    {!routineReady && <Text style={[styles.meta, { fontSize: 10 * scale, marginTop: 8 * scale }]}>Loading saved routine progress…</Text>}
-    {routineReady && routineLoadFailed && <Text accessibilityRole="alert" style={[styles.meta, { fontSize: 10 * scale, lineHeight: 15 * scale, marginTop: 8 * scale }]}>Saved routine progress could not be loaded. Checkmarks may not reflect earlier updates.</Text>}
-    {routine && (routine.morning.length > 0 || routine.evening.length > 0) ? (
-      <View style={[styles.routineCard, { borderRadius: 16 * scale, padding: 12 * scale, marginTop: 10 * scale }]}>
-        {([
-          { label: 'MORNING', steps: routine.morning },
-          { label: 'EVENING', steps: routine.evening },
-        ] as const).filter(period => period.steps.length > 0).map(period => (
-          <View key={period.label} style={styles.period}>
-            <Text style={[styles.periodLabel, { fontSize: 11 * scale }]}>{period.label}</Text>
-            {period.steps.map(step => (
-              <View key={step.id} style={styles.routineStep}>
-                <Text style={[styles.routineCheck, { color: step.completed ? '#E8C9A0' : '#A8A3A5' }]}>{step.completed ? '✓' : '○'}</Text>
-                <Text style={[styles.routineStepText, { fontSize: 11 * scale, lineHeight: 16 * scale }]}>{step.title}</Text>
-              </View>
-            ))}
-          </View>
-        ))}
+    {!routineUnlocked ? (
+      <View style={[styles.lockedRoutineCard, { borderRadius: 18 * scale, padding: 16 * scale, marginTop: 10 * scale }]}>
+        <Text style={[styles.lockedEyebrow, { fontSize: 10 * scale }]}>PERSONALIZED MORNING & EVENING STEPS</Text>
+        <View style={[styles.blurredRow, { borderRadius: 12 * scale, padding: 12 * scale, marginTop: 10 * scale }]}>
+          <Text style={[styles.blurredLine, { fontSize: 13 * scale }]}>☀ Morning: ░░░░░░░░ ░░░░░ ░░░░░░░</Text>
+          <Text style={[styles.blurredLine, { fontSize: 13 * scale, marginTop: 6 * scale }]}>🌙 Evening: ░░░░░░░ ░░░░░ ░░░░░░░░</Text>
+        </View>
+        <Pressable
+          accessibilityRole="button"
+          onPress={onUnlockRoutine ?? (() => router.push({ pathname: '/paywall', params: { next: 'analysis' } }))}
+          style={({ pressed }) => [styles.primaryAction, { minHeight: 54 * scale, borderRadius: 28 * scale, marginTop: 14 * scale, opacity: pressed ? 0.86 : 1 }]}
+        >
+          <LinearGradient colors={['#E8C9A0', '#D4B896']} style={styles.primaryFill}>
+            <Text style={[styles.primaryText, { fontSize: 15 * scale }]}>Unlock your full routine</Text>
+          </LinearGradient>
+        </Pressable>
       </View>
     ) : (
-      <View style={[styles.emptyCard, { borderRadius: 16 * scale, padding: 12 * scale, marginTop: 10 * scale }]}>
-        <Text style={[styles.summaryText, { fontSize: 11 * scale, lineHeight: 17 * scale }]}>No routine guidance was returned for this scan. You can still build a routine from the Routine tab.</Text>
-      </View>
+      <>
+        {!routineReady && <Text style={[styles.meta, { fontSize: 10 * scale, marginTop: 8 * scale }]}>Loading saved routine progress…</Text>}
+        {routineReady && routineLoadFailed && <Text accessibilityRole="alert" style={[styles.meta, { fontSize: 10 * scale, lineHeight: 15 * scale, marginTop: 8 * scale }]}>Saved routine progress could not be loaded. Checkmarks may not reflect earlier updates.</Text>}
+        {routine && (routine.morning.length > 0 || routine.evening.length > 0) ? (
+          <View style={[styles.routineCardsGroup, { gap: 10 * scale, marginTop: 10 * scale }]}>
+            {([
+              { label: 'MORNING ROUTINE', icon: '☀', steps: routine.morning },
+              { label: 'EVENING ROUTINE', icon: '🌙', steps: routine.evening },
+            ] as const).filter(period => period.steps.length > 0).map(period => (
+              <View key={period.label} style={[styles.routineCard, { borderRadius: 16 * scale, padding: 14 * scale }]}>
+                <Text style={[styles.periodLabel, { fontSize: 12 * scale }]}>{period.icon} {period.label}</Text>
+                {period.steps.map(step => (
+                  <View key={step.id} style={styles.routineStep}>
+                    <Text style={[styles.routineCheck, { color: step.completed ? '#E8C9A0' : '#A8A3A5' }]}>{step.completed ? '✓' : '○'}</Text>
+                    <Text style={[styles.routineStepText, { fontSize: 12.5 * scale, lineHeight: 18 * scale }]}>{step.title}</Text>
+                  </View>
+                ))}
+              </View>
+            ))}
+            {routineSaved ? (
+              <View style={[styles.savedBanner, { borderRadius: 16 * scale, padding: 14 * scale }]}>
+                <Text style={[styles.savedTitle, { fontSize: 15 * scale }]}>✓ Routine Saved</Text>
+                <Text style={[styles.savedCopy, { fontSize: 12 * scale, marginTop: 3 * scale }]}>Your routine is saved and ready on Home and Routine.</Text>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => router.push(ANALYSIS_ROUTINE_ROUTE)}
+                  style={({ pressed }) => [styles.primaryAction, { minHeight: 50 * scale, borderRadius: 26 * scale, marginTop: 10 * scale, opacity: pressed ? 0.86 : 1 }]}
+                >
+                  <LinearGradient colors={['#E8C9A0', '#D4B896']} style={styles.primaryFill}>
+                    <Text style={[styles.primaryText, { fontSize: 15 * scale }]}>View Saved Routine</Text>
+                  </LinearGradient>
+                </Pressable>
+              </View>
+            ) : (
+              <Pressable
+                accessibilityRole="button"
+                disabled={savingRoutine}
+                onPress={() => { void saveRoutineNow(); }}
+                style={({ pressed }) => [styles.primaryAction, { minHeight: 56 * scale, borderRadius: 28 * scale, marginTop: 4 * scale, opacity: savingRoutine ? 0.6 : pressed ? 0.86 : 1 }]}
+              >
+                <LinearGradient colors={['#E8C9A0', '#D4B896']} style={styles.primaryFill}>
+                  <Text style={[styles.primaryText, { fontSize: 16 * scale }]}>{savingRoutine ? 'Saving Routine…' : 'Save Routine'}</Text>
+                </LinearGradient>
+              </Pressable>
+            )}
+          </View>
+        ) : (
+          <View style={[styles.emptyCard, { borderRadius: 16 * scale, padding: 12 * scale, marginTop: 10 * scale }]}>
+            <Text style={[styles.summaryText, { fontSize: 11 * scale, lineHeight: 17 * scale }]}>No routine guidance was returned for this scan. You can still build a routine from the Routine tab.</Text>
+          </View>
+        )}
+      </>
     )}
 
     <Text accessibilityRole="header" style={[styles.sectionTitle, { fontSize: 18 * scale, marginTop: 22 * scale }]}>
@@ -232,6 +346,20 @@ const styles = StyleSheet.create({
   secondaryAction: { flex: 1, borderWidth: 1, borderColor: '#3B3734', backgroundColor: '#1A1A1C', justifyContent: 'center', alignItems: 'center' },
   secondaryText: { color: '#E8C9A0', fontFamily: 'InterSemibold' },
   primaryAction: { overflow: 'hidden', borderColor: '#E8C9A0', borderWidth: 0.7, width: '100%' },
-  primaryFill: { flex: 1, justifyContent: 'center', alignItems: 'center', minHeight: 50 },
+  primaryFill: { flex: 1, justifyContent: 'center', alignItems: 'center', minHeight: 52 },
   primaryText: { color: '#181613', fontFamily: 'InterExtraBold' },
+  skinTypeCard: { width: '100%', backgroundColor: '#171518', borderWidth: 1, borderColor: 'rgba(232,201,160,0.35)' },
+  skinTypeEyebrow: { color: '#D4B896', fontFamily: 'InterSemibold', letterSpacing: 0.9 },
+  skinTypeBig: { color: '#FFFFFF', fontFamily: 'InterExtraBold', letterSpacing: -0.6 },
+  chipsWrap: { flexDirection: 'row', flexWrap: 'wrap' },
+  concernChip: { backgroundColor: '#29231D', borderWidth: 1, borderColor: '#6D5B45' },
+  concernChipText: { color: '#F3DFC1', fontFamily: 'InterMedium' },
+  routineCardsGroup: { width: '100%' },
+  lockedRoutineCard: { width: '100%', backgroundColor: '#1A181D', borderWidth: 1, borderColor: 'rgba(232,201,160,0.35)' },
+  lockedEyebrow: { color: '#E8C9A0', fontFamily: 'InterSemibold', letterSpacing: 0.8 },
+  blurredRow: { backgroundColor: '#242129', borderWidth: 1, borderColor: '#37323E' },
+  blurredLine: { color: '#8F8996', fontFamily: 'InterMedium' },
+  savedBanner: { width: '100%', backgroundColor: '#1C261D', borderWidth: 1, borderColor: '#527855' },
+  savedTitle: { color: '#B7E4B9', fontFamily: 'InterExtraBold' },
+  savedCopy: { color: '#D9EBD9', fontFamily: 'InterRegular' },
 });
