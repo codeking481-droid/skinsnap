@@ -41,7 +41,9 @@ export function getAppFlowRedirect(
 }
 
 export function getOnboardingResumeStep(value: unknown): OnboardingStep {
-  return value === 2 || value === 3 || value === 4 || value === 5 ? value : 1;
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 10
+    ? (value as OnboardingStep)
+    : 1;
 }
 
 export function sanitizeRoutineProgress(value: unknown): RoutineProgress {

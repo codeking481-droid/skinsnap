@@ -2,7 +2,7 @@
   "expo": {
     "name": "SkinSnap",
     "slug": "skinsnap",
-    "version": "1.0.6",
+    "version": "1.0.7",
     "icon": "./assets/images/icon.png",
     "orientation": "portrait",
     "scheme": "skinsnap",
@@ -15,7 +15,7 @@
     },
     "android": {
       "package": "com.skinsnap.app",
-      "versionCode": 12,
+      "versionCode": 13,
       "edgeToEdgeEnabled": true,
       "allowBackup": false,
       "adaptiveIcon": {

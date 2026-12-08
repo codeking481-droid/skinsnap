@@ -13,7 +13,8 @@ test('onboarding resumes only at valid saved steps', () => {
   assert.equal(getOnboardingResumeStep(3), 3);
   assert.equal(getOnboardingResumeStep(4), 4);
   assert.equal(getOnboardingResumeStep(5), 5);
-  assert.equal(getOnboardingResumeStep(6), 1);
+  assert.equal(getOnboardingResumeStep(10), 10);
+  assert.equal(getOnboardingResumeStep(11), 1);
   assert.equal(getOnboardingResumeStep('3'), 1);
 });
 
