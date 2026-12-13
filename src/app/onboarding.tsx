@@ -18,7 +18,7 @@ import { router } from 'expo-router';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { loadPreferences, markOnboardingComplete, saveOnboardingStep, type OnboardingStep } from '../preferences';
-import { getOnboardingResumeStep } from '../flowLogic';
+import { getOnboardingResumeStep, hasCompletedCurrentOnboarding } from '../flowLogic';
 import { MINIMUM_USER_AGE } from '../privacy';
 import { responsiveScale } from '../responsive';
 
@@ -215,7 +215,7 @@ export default function OnboardingScreen() {
     let active = true;
     loadPreferences().then((preferences) => {
       if (!active) return;
-      if (preferences.onboardingComplete && preferences.ageConfirmed) {
+      if (hasCompletedCurrentOnboarding(preferences)) {
         router.replace('/');
         return;
       }

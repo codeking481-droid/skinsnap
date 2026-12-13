@@ -24,17 +24,21 @@ export function getNextAppFlowRoute(stage: AppFlowStage): AppFlowRoute {
   return nextRoute;
 }
 
+export function hasCompletedCurrentOnboarding(
+  preferences: Pick<Preferences, 'onboardingComplete' | 'ageConfirmed'> & { onboardingVersion?: number },
+): boolean {
+  return preferences.onboardingComplete
+    && preferences.ageConfirmed
+    && typeof preferences.onboardingVersion === 'number'
+    && preferences.onboardingVersion >= CURRENT_ONBOARDING_VERSION;
+}
+
 export function getAppFlowRedirect(
   preferences: Pick<Preferences, 'onboardingComplete' | 'ageConfirmed'> & { onboardingVersion?: number },
   route: string,
 ): AppFlowRoute | null {
   if (FLOW_EXEMPT_ROUTES.has(route)) return null;
-  if (
-    !preferences.onboardingComplete
-    || !preferences.ageConfirmed
-    || typeof preferences.onboardingVersion !== 'number'
-    || preferences.onboardingVersion < CURRENT_ONBOARDING_VERSION
-  ) {
+  if (!hasCompletedCurrentOnboarding(preferences)) {
     return route === 'onboarding' ? null : getAppFlowRoute('onboarding');
   }
   return null;

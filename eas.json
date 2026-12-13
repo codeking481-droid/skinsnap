@@ -44,6 +44,14 @@
         "buildType": "app-bundle"
       },
       "channel": "production"
+    },
+    "phone-test": {
+      "extends": "production",
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
+      "channel": "phone-test"
     }
   }
 }

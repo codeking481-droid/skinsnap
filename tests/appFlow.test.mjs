@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { APP_FLOW, getAppFlowRedirect, getNextAppFlowRoute } from '../src/flowLogic.ts';
+import { APP_FLOW, getAppFlowRedirect, getNextAppFlowRoute, hasCompletedCurrentOnboarding } from '../src/flowLogic.ts';
 
 const ready = { onboardingComplete: true, onboardingStep: 4, onboardingVersion: 2, ageConfirmed: true, paywallComplete: true };
 const onboarded = { ...ready, paywallComplete: false };
 const fresh = { onboardingComplete: false, onboardingStep: 1, onboardingVersion: 2, ageConfirmed: false, paywallComplete: false };
-const previousOnboarding = { onboardingComplete: true, onboardingStep: 4, ageConfirmed: true, paywallComplete: true };
+const previousOnboarding = { onboardingComplete: true, onboardingStep: 4, onboardingVersion: 1, ageConfirmed: true, paywallComplete: true };
 
 test('the canonical first-run sequence is splash, onboarding, then homepage', () => {
   assert.deepEqual(APP_FLOW.map(step => step.name), ['splash', 'onboarding', 'homepage']);
@@ -21,6 +21,19 @@ test('fresh users are routed through onboarding and into the homepage', () => {
   assert.equal(getAppFlowRedirect(onboarded, 'index'), null);
   assert.equal(getAppFlowRedirect(onboarded, 'upload'), null);
   assert.equal(getAppFlowRedirect(onboarded, 'paywall'), null);
+});
+
+test('three onboarding-to-scan route passes stay out of Home until the current version is complete', () => {
+  for (let pass = 0; pass < 3; pass += 1) {
+    assert.equal(hasCompletedCurrentOnboarding(previousOnboarding), false);
+    assert.equal(getAppFlowRedirect(previousOnboarding, 'onboarding'), null);
+
+    const completed = { ...onboarded };
+    assert.equal(hasCompletedCurrentOnboarding(completed), true);
+    for (const route of ['upload', 'analysis', 'results', 'routine', 'index']) {
+      assert.equal(getAppFlowRedirect(completed, route), null);
+    }
+  }
 });
 
 test('completed users can use the homepage and inner app routes without extra redirects', () => {
